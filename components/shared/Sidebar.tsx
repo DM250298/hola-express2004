@@ -129,6 +129,10 @@ export function Sidebar({ permisos, variante = 'fija' }: SidebarProps) {
       <Link
         key={item.href}
         href={item.href}
+        // Sin precarga: las pantallas son dinámicas y no hay loading.tsx, así
+        // que precargar no adelantaba nada y cada enlace visible disparaba un
+        // pedido al servidor (middleware + sesión) en cada carga de pantalla.
+        prefetch={false}
         className={cn(
           'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
           activo

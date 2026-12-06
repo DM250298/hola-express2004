@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createServerClient } from '@/lib/supabase/server'
+import { getSesionServidor } from '@/lib/sesionServidor'
 import { PantallaPOS } from '@/components/pos/PantallaPOS'
 
 export const metadata = {
@@ -7,20 +7,8 @@ export const metadata = {
 }
 
 export default async function PaginaPOS() {
-  const supabase = await createServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const sesion = await getSesionServidor()
+  if (!sesion) redirect('/login')
 
-  if (!user) redirect('/login')
-
-  const { data: perfil } = await supabase
-    .from('usuarios')
-    .select('nombre')
-    .eq('id', user.id)
-    .single<{ nombre: string }>()
-
-  const nombre = perfil?.nombre ?? user.email ?? 'Cajero'
-
-  return <PantallaPOS usuarioId={user.id} nombreUsuario={nombre} />
+  return <PantallaPOS usuarioId={sesion.userId} nombreUsuario={sesion.nombre} />
 }
