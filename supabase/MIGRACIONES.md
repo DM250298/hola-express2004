@@ -100,7 +100,7 @@ reescribiría historia real y rompería la correspondencia con los mensajes de c
 
 ---
 
-## Próximo número libre: **346**
+## Próximo número libre: **351**
 
 (306–310 están tomadas por la rama `conteo-parcial-ciclico`, PR pendiente de abrir; 311–320 por la rama
 `margen-neto-iva` (mergeada); la 321 por la rama `finanzas-tablero-neto` (PR #27), 322–324 por
@@ -108,7 +108,8 @@ reescribiría historia real y rompería la correspondencia con los mensajes de c
 `weighable-products-barcode-checkout` (PLU de balanza) y la 327 por `plu-balanza-personal` (PLU
 desde el mostrador). 329–333 son de conteo (PR #39 y #41), 334–335 quedan reservadas para
 `liquidacion-fiado-al-confirmar`, la 336 es `lotes_cantidad_inicial_cero` (misma rama) y 337–343 son de
-`facturas-eliminar-y-proveedor-debe` y 344–345 de `facturas-eliminar-recepcion`. No reusar ninguno de esos tramos.)
+`facturas-eliminar-y-proveedor-debe` y 344–345 de `facturas-eliminar-recepcion`; la 346 es de `conteo-diferencias-timeout` y 347–350 de
+`recepcion-sin-parciales`. No reusar ninguno de esos tramos.)
 
 ---
 
@@ -450,6 +451,10 @@ desde el mostrador). 329–333 son de conteo (PR #39 y #41), 334–335 quedan re
 | 343 | `343_factura_adeudada_proveedor.sql` | ✅ aplicada | 2026-11-26 (prueba + producción, según el dueño) | "El proveedor me debe la factura": `cuentas_a_pagar.factura_adeudada_desde/por/nota` + `fn_marcar_factura_adeudada` (permiso `finanzas` o `compras`, solo sin factura, auditada). Sin ella el portal anda igual y solo no muestra la marca |
 | 344 | `344_fn_int_revertir_stock_factura_v2.sql` | ✅ aplicada | 2026-11-26 (prueba + producción, según el dueño) | Reemite el helper interno de la 339 (misma firma): cuando no hay factura toma la orden de la deuda, para vaciar lotes y dejar los renglones "sin recibir" también en una recepción sin factura; el movimiento dice "Recepción eliminada". Con factura no cambia nada |
 | 345 | `345_fn_eliminar_recepcion_sin_factura.sql` | ✅ aplicada | 2026-11-26 (prueba + producción, según el dueño) | `fn_eliminar_recepcion_sin_factura(p_cuenta_id, p_previsualizar)`: elimina una recepción que todavía no tiene factura (filas "Sin factura" del portal) con el criterio de la 342 — revierte los pagos, saca la mercadería del stock aunque quede negativo, borra la deuda y la orden vuelve a "Por recibir" (o recepción parcial). No toca costos. Permiso `finanzas`; rechaza con pagos en un mes cerrado; se niega si la deuda ya tiene factura. REQUIERE 338, 341 y 344. Sin ella el botón "Eliminar recepción" da error. `tests/test_eliminar_factura.sql` (bloque 6) |
+| 347 | `347_recepciones_pedido.sql` | ✅ aplicada | 2026-12-06 (según el dueño) | Tabla `recepciones_pedido`: una fila por entrega recibida (o cierre de parcial) con usuario, fecha y observaciones para quien carga la factura. Solo lectura para la app (escriben los RPC de 348/349). Completa el histórico desde `movimientos_stock`. Sin ella la app anda igual y no muestra quién recibió |
+| 348 | `348_fn_cerrar_recepcion_parcial.sql` | ✅ aplicada | 2026-12-06 (según el dueño) | `fn_cerrar_recepcion_parcial(p_pedido_id, p_observaciones, p_previsualizar)`: cierra una orden "recibido en parte" con lo que llegó (lo que no llegó sale de la orden, lo incompleto baja a lo recibido; no mueve stock ni deudas), auditada. Permiso `recepcion`, `compras` o `pedidos`. Helper interno `fn_int_cerrar_faltantes_pedido`. REQUIERE 347. Sin ella el botón "Cerrar con lo recibido" da error |
+| 349 | `349_fn_registrar_recepcion.sql` | ✅ aplicada | 2026-12-06 (según el dueño) | `fn_registrar_recepcion(...)`: envoltorio atómico de `fn_recibir_pedido` (167, no se reemite): usa la identidad de la sesión, anota la entrega con sus observaciones y, si la orden quedó parcial, la cierra. Sin ella la app recibe con el RPC viejo (sin receptor ni observaciones). REQUIERE 347 y 348. `tests/test_recepcion_sin_parciales.sql` (rollback) |
+| 350 | `350_cerrar_parciales_existentes.sql` | ✅ aplicada | 2026-12-06 (según el dueño) | Cierra de una vez las órdenes "recibido en parte" que existen (decisión del dueño, 2026-12-04); las que no tienen nada recibido no se tocan y salen en Messages. Mirar antes `scripts/350_vista_previa_parciales.sql`. REQUIERE 347 y 348 |
 
 ## Dos bases de Supabase (2026-09-17)
 

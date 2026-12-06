@@ -29,6 +29,11 @@ import {
   formatearFechaHora,
 } from '@/lib/utils/formato'
 import { useItemsFacturaCompra } from '@/lib/hooks/useFacturasCompra'
+import { useRecepcionesPedido } from '@/lib/hooks/usePedidos'
+import {
+  RecepcionesPedido,
+  textoUltimaRecepcion,
+} from '@/components/pedidos/RecepcionesPedido'
 import { useUsuario } from '@/lib/hooks/useUsuario'
 import { tienePermiso } from '@/lib/permisos'
 import { cn } from '@/lib/utils'
@@ -71,8 +76,13 @@ export function DrawerFactura({
     abierto && verRenglones ? (fila?.factura?.id ?? null) : null
   )
 
+  const { data: recepciones } = useRecepcionesPedido(
+    abierto ? (fila?.pedido_id ?? null) : null
+  )
+
   if (!fila) return null
   const { cuenta, factura, estado } = fila
+  const quienRecibio = textoUltimaRecepcion(recepciones ?? [])
   const nro = nroComprobante(factura)
   // Eliminar revierte pagos y stock: solo el administrativo (permiso finanzas).
   const puedeEliminar =
@@ -87,7 +97,7 @@ export function DrawerFactura({
       etiqueta: fila.pedido_id != null ? 'Recibida' : 'Compra directa',
       detalle:
         fila.pedido_id != null
-          ? `orden #${fila.pedido_id}`
+          ? `orden #${fila.pedido_id}${quienRecibio ? ` · ${quienRecibio}` : ''}`
           : factura
             ? formatearFechaCortaISO(factura.fecha)
             : undefined,
@@ -196,6 +206,11 @@ export function DrawerFactura({
               )
             })}
           </ol>
+
+          {/* Quién recibió y qué dejó anotado para quien carga la factura */}
+          {fila.pedido_id != null && (
+            <RecepcionesPedido recepciones={recepciones ?? []} variante="aviso" />
+          )}
 
           {/* Tres tarjetas */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">

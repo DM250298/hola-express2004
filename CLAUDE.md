@@ -409,6 +409,27 @@ dueño: no es un descuento); el renglón muestra el promedio con las gratis
 solo como dato y un renglón con 0 pagadas no fija costo. Lógica pura en
 `lib/facturas/sinCargo.ts` (con test). Compra directa no tiene la columna.
 
+**Sin órdenes parciales, receptor y observaciones (migs 347–350, dic-2026):**
+decisión del dueño: ninguna orden queda "recibido en parte". La app recibe con
+`fn_registrar_recepcion` (349), envoltorio atómico de `fn_recibir_pedido` (167,
+que NO se reemite): toma la identidad de `fn_usuario_efectivo`, anota la entrega
+en `recepciones_pedido` (347: una fila por entrega o cierre, con usuario, fecha y
+`observaciones`; solo lectura para la app) y, si la orden quedó
+`recepcion_parcial`, la cierra con `fn_int_cerrar_faltantes_pedido` (regla del
+"no vino": lo que no llegó sale de la orden, lo incompleto baja lo pedido a lo
+recibido, lo facturado no se toca). Si la 349 no está corrida, `recibirPedido`
+cae al RPC viejo (PGRST202). El único camino a `recepcion_parcial` que queda es
+la reapertura de `fn_eliminar_recepcion_sin_factura` (345): esas órdenes muestran
+"Cerrar con lo recibido" (`DialogCerrarParcial`, con vista previa) en Compras ›
+Recepción y en el detalle de la orden → `fn_cerrar_recepcion_parcial` (348,
+permiso `recepcion`/`compras`/`pedidos`, auditada; no mueve stock ni deudas; una
+orden sin nada recibido se rechaza: se cancela). Las observaciones se escriben al
+confirmar (pie de `ModalRecepcion`; `HojaRevision` en el celular, persistidas en
+el borrador) y `RecepcionesPedido` las muestra con quién recibió en el detalle de
+la orden, en "Cargar factura" (`ModalEditarFactura`) y en `DrawerFactura`; las
+recepciones se leen en una consulta aparte (`getRecepcionesPorPedido`) que
+devuelve vacío si falla, no como embed.
+
 **Recibir exige código de barras (mig 328, nov-2026):** un producto con el
 `HEX-…` de la 065 está "pendiente de código" y **no se puede recibir** (celular
 ni escritorio) hasta cargarle el código del envase o tildar "No tiene código de
@@ -917,7 +938,7 @@ explícitamente. Siempre crear commits nuevos en lugar de hacer `--amend`.
 
 ## Estado del proyecto
 
-Migraciones numeradas hasta la 345 (ver `supabase/MIGRACIONES.md`), deploy en Vercel:
+Migraciones numeradas hasta la 350 (ver `supabase/MIGRACIONES.md`), deploy en Vercel:
 `hola-express2004.vercel.app`.
 
 Módulos completos: POS (con offline + **devoluciones**), Ventas, Clientes,
