@@ -87,6 +87,8 @@ export function ModalRecepcion({ abierto, onCambioAbierto, pedido }: Props) {
   // costo de la recepción aunque el dato exista para calcular el stock.
   const puedeVerCosto = tienePermiso(usuario?.permisos, 'costos')
   const recibir = useRecibirPedido()
+  // Lo que quien recibe quiere que sepa quien carga la factura (mig 347).
+  const [observaciones, setObservaciones] = useState('')
   const [itemsEstado, setItemsEstado] = useState<ItemEstado[]>([])
   const [itemsParaEtiquetar, setItemsParaEtiquetar] = useState<ItemParaEtiqueta[]>([])
   const [modalEtiquetasAbierto, setModalEtiquetasAbierto] = useState(false)
@@ -427,9 +429,11 @@ export function ModalRecepcion({ abierto, onCambioAbierto, pedido }: Props) {
             orden: it.orden,
           })),
         no_vino: noVino,
+        observaciones,
       },
       {
         onSuccess: (resultado) => {
+          setObservaciones('')
           // Alertar variaciones de costo por encima del umbral configurado
           if (resultado.variaciones && resultado.variaciones.length > 0) {
             const nombres = resultado.variaciones
@@ -852,7 +856,25 @@ export function ModalRecepcion({ abierto, onCambioAbierto, pedido }: Props) {
           )}
         </div>
 
-        <div className="border-t border-[#e4c9b0]/60 bg-[#fdfaf6] px-6 py-3 flex items-center justify-between shrink-0">
+        <div className="border-t border-[#e4c9b0]/60 bg-[#fdfaf6] px-6 pt-3 shrink-0">
+          <label
+            htmlFor="obs-recepcion"
+            className="text-[10px] uppercase tracking-wider text-[#6f3a2a] font-semibold"
+          >
+            Observaciones para quien carga la factura (opcional)
+          </label>
+          <textarea
+            id="obs-recepcion"
+            value={observaciones}
+            onChange={(e) => setObservaciones(e.target.value)}
+            rows={2}
+            maxLength={500}
+            placeholder="Ej.: vino una caja golpeada, el proveedor debe 2 unidades, cambió el precio…"
+            className="mt-1 w-full rounded-lg border border-[#e4c9b0] bg-white px-3 py-2 text-sm text-[#391511] placeholder:text-[#c8a58a] focus:outline-none focus:ring-2 focus:ring-[#f9b44c]/50"
+          />
+        </div>
+
+        <div className="bg-[#fdfaf6] px-6 py-3 flex items-center justify-between shrink-0">
           <div>
             {puedeVerCosto && (
               <>

@@ -55,6 +55,11 @@ export interface BorradorRecepcion {
    * se avisa, porque confirmar a ciegas sumaría dos veces la misma mercadería.
    */
   yaRecibido: Record<number, number>
+  /**
+   * Observaciones de la entrega para quien carga la factura (mig 347).
+   * Opcional: los borradores guardados antes de que existiera no la traen.
+   */
+  observaciones?: string
 }
 
 /**
@@ -262,6 +267,7 @@ export function reconciliarBorrador(
       proximaTab,
       nombres,
       yaRecibido,
+      observaciones: typeof bor.observaciones === 'string' ? bor.observaciones : '',
     },
     descartados: [...descartados],
     nombresDescartados,

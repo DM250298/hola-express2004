@@ -30,6 +30,8 @@ import {
   type PorPagina,
 } from '@/components/shared/PaginadorTabla'
 import { ModalRecepcion } from '@/components/pedidos/ModalRecepcion'
+import { DialogCerrarParcial } from '@/components/pedidos/DialogCerrarParcial'
+import { textoUltimaRecepcion } from '@/components/pedidos/RecepcionesPedido'
 import {
   ModalImprimirEtiquetas,
   type ItemParaEtiqueta,
@@ -97,6 +99,10 @@ export function PantallaRecepcion() {
   // Reversión: volver un pedido recibido a "Por recibir" (deshace la recepción)
   const revertir = useRevertirRecepcion()
   const [pedidoARevertir, setPedidoARevertir] =
+    useState<PedidoConProveedor | null>(null)
+
+  // Cerrar una parcial con lo que llegó (mig 348).
+  const [pedidoACerrar, setPedidoACerrar] =
     useState<PedidoConProveedor | null>(null)
 
   function confirmarReversion() {
@@ -189,8 +195,8 @@ export function PantallaRecepcion() {
                 pedido. Cargá fecha de vencimiento si corresponde.
               </li>
               <li>
-                Confirmá. El stock se actualiza y se ofrece imprimir las
-                etiquetas para depósito.
+                Confirmá. El stock se actualiza, la orden queda cerrada con lo
+                que llegó y se ofrece imprimir las etiquetas para depósito.
               </li>
             </ol>
           </div>
@@ -299,6 +305,16 @@ export function PantallaRecepcion() {
                     {p.estado === 'recepcion_parcial' && (
                       <Button
                         variant="outline"
+                        onClick={() => setPedidoACerrar(p)}
+                        className="w-full mt-2 border-[#e4c9b0] text-[#391511] hover:bg-[#fdfaf6] font-semibold gap-1.5"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Cerrar con lo recibido
+                      </Button>
+                    )}
+                    {p.estado === 'recepcion_parcial' && (
+                      <Button
+                        variant="outline"
                         onClick={() => setPedidoARevertir(p)}
                         disabled={
                           revertir.isPending && pedidoARevertir?.id === p.id
@@ -357,13 +373,33 @@ export function PantallaRecepcion() {
                       </span>
                     </div>
                     <div className="text-xs text-[#6f3a2a] mt-0.5">
-                      Recibido el{' '}
-                      <span className="font-medium tabular-nums">
-                        {formatearFechaHora(p.updated_at)}
-                      </span>
+                      {textoUltimaRecepcion(p.recepciones) ? (
+                        <>
+                          Recibió{' '}
+                          <span className="font-medium tabular-nums">
+                            {textoUltimaRecepcion(p.recepciones)}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          Recibido el{' '}
+                          <span className="font-medium tabular-nums">
+                            {formatearFechaHora(p.updated_at)}
+                          </span>
+                        </>
+                      )}
                       {' · '}
                       <MontoARS monto={p.total} />
                     </div>
+                    {p.recepciones.some((r) => r.observaciones) && (
+                      <div className="text-xs text-[#391511] mt-0.5 truncate">
+                        Obs.:{' '}
+                        {p.recepciones
+                          .filter((r) => r.observaciones)
+                          .map((r) => r.observaciones)
+                          .join(' · ')}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -430,6 +466,11 @@ export function PantallaRecepcion() {
           pedido={pedidoARecibir}
         />
       )}
+
+      <DialogCerrarParcial
+        pedido={pedidoACerrar}
+        onCerrar={() => setPedidoACerrar(null)}
+      />
 
       {/* Modal de reimpresión */}
       <ModalImprimirEtiquetas

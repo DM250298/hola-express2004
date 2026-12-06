@@ -170,6 +170,8 @@ export function RecepcionMovil({ pedidoId }: Props) {
   // localStorage, que es síncrono: no hay una segunda pasada asíncrona donde
   // un refetch de TanStack pueda pisar lo tipeado.
   const inicializadoRef = useRef<number | null>(null)
+  // Lo que quien recibe quiere que sepa quien carga la factura (mig 347).
+  const [observaciones, setObservaciones] = useState('')
   const [reinit, setReinit] = useState(0)
 
   useEffect(() => {
@@ -204,6 +206,7 @@ export function RecepcionMovil({ pedidoId }: Props) {
       setFacturas(rec.borrador.facturas)
       setActivaIdx(rec.borrador.activaIdx)
       proximaTabRef.current = rec.borrador.proximaTab
+      setObservaciones(rec.borrador.observaciones ?? '')
       setRestauracion({
         renglones: rec.borrador.facturas.reduce((a, f) => a + f.orden.length, 0),
         facturas: rec.borrador.facturas.filter((f) => !facturaEnBlanco(f)).length,
@@ -214,6 +217,7 @@ export function RecepcionMovil({ pedidoId }: Props) {
       setFacturas([facturaVacia('t1')])
       setActivaIdx(0)
       proximaTabRef.current = 2
+      setObservaciones('')
       setRestauracion(null)
     }
 
@@ -246,8 +250,9 @@ export function RecepcionMovil({ pedidoId }: Props) {
       proximaTab: proximaTabRef.current,
       nombres,
       yaRecibido,
+      observaciones,
     }
-  }, [listo, itemsEstado, facturas, activaIdx])
+  }, [listo, itemsEstado, facturas, activaIdx, observaciones])
 
   const borrador = useAutosaveBorrador(claveBorradorRecepcion(pedidoId), foto, {
     activo: listo && !procesando,
@@ -763,6 +768,7 @@ export function RecepcionMovil({ pedidoId }: Props) {
         condicion_pago_dias: condicionDias,
         items,
         no_vino: noVino,
+        observaciones,
       },
       {
         onSuccess: () => {
@@ -1118,6 +1124,8 @@ export function RecepcionMovil({ pedidoId }: Props) {
         controlado={controlado}
         procesando={procesando}
         onControlado={setControlado}
+        observaciones={observaciones}
+        onObservaciones={setObservaciones}
         onIrAFactura={(i) => setActivaIdx(i)}
         onCerrar={() => {
           setRevisionAbierta(false)

@@ -283,3 +283,15 @@ test('la autorizacion de supervisor nunca se persiste', () => {
   assert.equal('excesoAutorizado' in r.borrador, false)
   assert.equal('autorizadoPor' in r.borrador, false)
 })
+
+test('las observaciones de la entrega sobreviven al reload', () => {
+  const r = reconciliarBorrador({ ...base(), observaciones: 'Caja golpeada' }, VIVOS)
+  assert.ok(r)
+  assert.equal(r.borrador.observaciones, 'Caja golpeada')
+})
+
+test('un borrador viejo sin observaciones restaura vacio', () => {
+  const r = reconciliarBorrador(base(), VIVOS)
+  assert.ok(r)
+  assert.equal(r.borrador.observaciones, '')
+})

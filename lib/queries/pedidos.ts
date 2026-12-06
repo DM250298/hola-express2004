@@ -9,8 +9,51 @@ import type {
   ProveedorRow,
 } from '@/types/database'
 
+/** Una entrega recibida de la orden, o el cierre de una parcial (mig 347). */
+export interface RecepcionPedido {
+  id: number
+  pedido_id: number
+  tipo: 'entrega' | 'cierre'
+  observaciones: string | null
+  created_at: string
+  /** null = cierre hecho por el sistema o usuario sin dato. */
+  usuario_nombre: string | null
+}
+
 export interface PedidoConProveedor extends PedidoRow {
   proveedor: { id: number; nombre: string } | null
+  /** Entregas y cierres de la orden, de la más vieja a la más nueva. */
+  recepciones: RecepcionPedido[]
+}
+
+/**
+ * Recepciones de un conjunto de órdenes, agrupadas por orden. Va en una
+ * consulta aparte (y no como embed) para que un error acá —p. ej. la tabla
+ * todavía no existe porque falta correr la 347— no rompa el listado.
+ */
+export async function getRecepcionesPorPedido(
+  pedidoIds: number[]
+): Promise<Map<number, RecepcionPedido[]>> {
+  const mapa = new Map<number, RecepcionPedido[]>()
+  if (pedidoIds.length === 0) return mapa
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('recepciones_pedido')
+    .select('id, pedido_id, tipo, observaciones, created_at, usuarios(nombre)')
+    .in('pedido_id', pedidoIds)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+  if (error) return mapa
+
+  type Cruda = Omit<RecepcionPedido, 'usuario_nombre'> & {
+    usuarios: { nombre: string } | null
+  }
+  for (const { usuarios, ...resto } of (data ?? []) as unknown as Cruda[]) {
+    const lista = mapa.get(resto.pedido_id) ?? []
+    lista.push({ ...resto, usuario_nombre: usuarios?.nombre ?? null })
+    mapa.set(resto.pedido_id, lista)
+  }
+  return mapa
 }
 
 export interface ItemPedidoConProducto extends ItemPedidoRow {
@@ -91,12 +134,14 @@ export async function getPedidos(
     proveedores: { id: number; nombre: string } | null
   }
 
-  return ((data ?? []) as unknown as FilaCruda[]).map(
-    ({ proveedores, ...resto }) => ({
-      ...resto,
-      proveedor: proveedores,
-    })
-  )
+  const filas = (data ?? []) as unknown as FilaCruda[]
+  const recepciones = await getRecepcionesPorPedido(filas.map((f) => f.id))
+
+  return filas.map(({ proveedores, ...resto }) => ({
+    ...resto,
+    proveedor: proveedores,
+    recepciones: recepciones.get(resto.id) ?? [],
+  }))
 }
 
 export async function getPedidoDetalle(
@@ -152,6 +197,8 @@ export async function getPedidoDetalle(
     producto: productos,
   }))
 
+  const recepciones = await getRecepcionesPorPedido([id])
+
   return {
     ...pedidoData,
     proveedor: pedidoData.proveedores
@@ -159,6 +206,7 @@ export async function getPedidoDetalle(
       : null,
     proveedor_completo: pedidoData.proveedores,
     items: itemsList,
+    recepciones: recepciones.get(id) ?? [],
   }
 }
 
@@ -470,6 +518,8 @@ export interface RecibirPedidoPayload {
    * de 5 argumentos previa a la mig 137).
    */
   no_vino?: number[]
+  /** Lo que quien recibe quiere que sepa quien carga la factura (mig 347). */
+  observaciones?: string | null
   /**
    * true = el caller muestra su propio toast (p. ej. la recepción móvil
    * factura por factura) y el hook no dispara los genéricos.
@@ -477,15 +527,6 @@ export interface RecibirPedidoPayload {
   silenciarToasts?: boolean
 }
 
-/**
- * Registra la recepción de un pedido, de forma atómica (`fn_recibir_pedido`):
- *  1. Actualiza la cantidad recibida de cada item.
- *  2. Suma el stock, registra los movimientos y crea los lotes con vencimiento.
- *  3. Marca el pedido como `recibido`.
- *  4. Crea la cuenta a pagar al proveedor.
- *
- * Todo dentro de una única transacción Postgres: o se registra todo, o nada.
- */
 export interface VariacionRecepcion {
   producto_id: number
   costo_anterior: number
@@ -500,12 +541,22 @@ export interface ResultadoRecepcion {
   variaciones: VariacionRecepcion[]
 }
 
+/**
+ * Registra la recepción de un pedido, de forma atómica (`fn_registrar_recepcion`,
+ * mig 349, que envuelve a `fn_recibir_pedido`):
+ *  1. Actualiza la cantidad recibida de cada item, suma el stock, registra los
+ *     movimientos, crea los lotes con vencimiento y la deuda provisoria.
+ *  2. Anota la entrega (quién, cuándo, observaciones) en `recepciones_pedido`.
+ *  3. La orden SIEMPRE queda `recibido`: lo que no llegó sale de la orden.
+ *
+ * Todo dentro de una única transacción Postgres: o se registra todo, o nada.
+ */
 export async function recibirPedido(
   payload: RecibirPedidoPayload
 ): Promise<ResultadoRecepcion> {
   const supabase = createClient()
 
-  const { data, error } = await supabase.rpc('fn_recibir_pedido', {
+  const args = {
     p_pedido_id: payload.pedido_id,
     p_proveedor_id: payload.proveedor_id,
     p_usuario_id: payload.usuario_id,
@@ -520,17 +571,70 @@ export async function recibirPedido(
       numero_factura: it.numero_factura ?? null,
       orden: it.orden ?? null,
     })) as unknown as Json,
-    // p_no_vino solo viaja cuando hay faltantes confirmados: si se omite, la
-    // llamada matchea también la firma vieja de 5 argumentos (pre-mig 137),
-    // así el deploy del frontend no depende de que la migración ya corrió.
-    ...(payload.no_vino && payload.no_vino.length > 0
-      ? { p_no_vino: payload.no_vino as unknown as Json }
-      : {}),
+    p_no_vino: (payload.no_vino ?? []) as unknown as Json,
+  }
+
+  const nuevo = await supabase.rpc('fn_registrar_recepcion', {
+    ...args,
+    p_observaciones: payload.observaciones?.trim() || null,
   })
+  let data = nuevo.data
+  let error = nuevo.error
+  // PGRST202 = la función no existe todavía (falta correr la 349): se recibe
+  // con el RPC anterior para que el deploy no dependa de la migración.
+  if (error?.code === 'PGRST202') {
+    const viejo = await supabase.rpc('fn_recibir_pedido', args)
+    data = viejo.data
+    error = viejo.error
+  }
 
   if (error) throw error
   if (!data) throw new Error('No se pudo registrar la recepción.')
-  return data as ResultadoRecepcion
+  return data as unknown as ResultadoRecepcion
+}
+
+/** Un renglón que el cierre saca de la orden (no llegó nada). */
+export interface RenglonEliminadoCierre {
+  item_id: number
+  producto_id: number
+  nombre: string
+  cantidad_pedida: number
+}
+
+/** Un renglón que llegó incompleto: lo pedido baja a lo recibido. */
+export interface RenglonReducidoCierre {
+  item_id: number
+  producto_id: number
+  nombre: string
+  pedida_anterior: number
+  pedida_nueva: number
+}
+
+export interface ResultadoCierreParcial {
+  eliminados: RenglonEliminadoCierre[]
+  reducidos: RenglonReducidoCierre[]
+}
+
+/**
+ * Cierra una orden "recibido en parte" con lo que llegó
+ * (`fn_cerrar_recepcion_parcial`, mig 348): los renglones de los que no llegó
+ * nada salen de la orden y los incompletos bajan lo pedido a lo recibido. No
+ * mueve stock ni deudas. Con `previsualizar` devuelve qué cambiaría sin tocar.
+ */
+export async function cerrarRecepcionParcial(
+  pedido_id: number,
+  observaciones: string | null = null,
+  previsualizar = false
+): Promise<ResultadoCierreParcial> {
+  const supabase = createClient()
+  const { data, error } = await supabase.rpc('fn_cerrar_recepcion_parcial', {
+    p_pedido_id: pedido_id,
+    p_observaciones: observaciones?.trim() || null,
+    p_previsualizar: previsualizar,
+  })
+  if (error) throw error
+  if (!data) throw new Error('No se pudo cerrar la recepción.')
+  return data as unknown as ResultadoCierreParcial
 }
 
 export interface ResultadoReversion {

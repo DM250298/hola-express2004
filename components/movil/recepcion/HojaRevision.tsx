@@ -27,6 +27,9 @@ interface Props {
   controlado: boolean
   procesando: boolean
   onControlado: (v: boolean) => void
+  /** Nota de la entrega para quien carga la factura (mig 347). */
+  observaciones: string
+  onObservaciones: (v: string) => void
   onIrAFactura: (idx: number) => void
   onCerrar: () => void
   onConfirmar: () => void
@@ -53,6 +56,8 @@ export function HojaRevision({
   controlado,
   procesando,
   onControlado,
+  observaciones,
+  onObservaciones,
   onIrAFactura,
   onCerrar,
   onConfirmar,
@@ -221,6 +226,24 @@ export function HojaRevision({
               </ul>
             </div>
           ))}
+
+          <div>
+            <label
+              htmlFor="obs-recepcion-movil"
+              className="text-[11px] font-semibold uppercase tracking-wider text-[#6f3a2a]"
+            >
+              Observaciones para quien carga la factura (opcional)
+            </label>
+            <textarea
+              id="obs-recepcion-movil"
+              value={observaciones}
+              onChange={(e) => onObservaciones(e.target.value)}
+              rows={3}
+              maxLength={500}
+              placeholder="Ej.: vino una caja golpeada, el proveedor debe 2 unidades, cambió el precio…"
+              className="mt-1 w-full rounded-xl border-2 border-[#e4c9b0] bg-white px-3 py-2 text-base text-[#391511] placeholder:text-[#c8a58a] focus:border-[#f9b44c] focus:outline-none"
+            />
+          </div>
 
           <label
             className={cn(
