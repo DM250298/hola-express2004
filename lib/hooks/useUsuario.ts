@@ -18,10 +18,13 @@ interface UsuarioActual {
 async function obtenerUsuarioActual(): Promise<UsuarioActual | null> {
   const supabase = createClient()
 
+  // Sesión local (sin ir al servidor de Auth): el perfil se lee igual de la
+  // base con ese token, y ahí RLS es quien valida.
   const {
-    data: { user },
+    data: { session },
     error: authError,
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getSession()
+  const user = session?.user
 
   if (authError || !user) return null
 

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { createServerClient } from '@/lib/supabase/server'
+import { getSesionServidor } from '@/lib/sesionServidor'
 import { BotonSalirMovil } from '@/components/movil/BotonSalirMovil'
 import { GuardianSesion } from '@/components/shared/GuardianSesion'
 import { AvisoVersion } from '@/components/shared/AvisoVersion'
@@ -24,15 +24,12 @@ export default async function LayoutMovil({
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const sesion = await getSesionServidor()
+  if (!sesion) redirect('/login')
 
   return (
     <div className="flex min-h-screen flex-col bg-[#fdfaf6]">
-      <GuardianSesion usuarioId={user.id} />
+      <GuardianSesion usuarioId={sesion.userId} />
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#e4c9b0]/60 bg-white px-4">
         <Link href="/movil" className="flex items-baseline gap-1.5">
           <span className="text-xl font-extrabold tracking-tight text-[#391511]">
