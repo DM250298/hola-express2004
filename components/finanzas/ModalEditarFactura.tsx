@@ -45,6 +45,7 @@ import {
 } from '@/components/finanzas/EditorCuotas'
 import { GaleriaComprobantes } from '@/components/compras/GaleriaComprobantes'
 import { DrawerProducto } from '@/components/configuracion/productos/DrawerProducto'
+import { RecepcionesPedido } from '@/components/pedidos/RecepcionesPedido'
 import { usePedidoDetalle } from '@/lib/hooks/usePedidos'
 import { useProductos } from '@/lib/hooks/useProductos'
 import { useProveedores } from '@/lib/hooks/useProveedores'
@@ -1767,6 +1768,13 @@ export function ModalEditarFactura({ abierto, onCambioAbierto, cuenta }: Props) 
               </button>
             </div>
           )}
+
+          {/* Quién recibió la mercadería y qué dejó anotado (mig 347) */}
+          <RecepcionesPedido
+            recepciones={pedido?.recepciones ?? []}
+            variante="aviso"
+            className="shrink-0"
+          />
 
           {/* La leyenda del margen quedó junto a la tabla (la protagonista);
               la ficha del proveedor y el comprobante viven en la columna

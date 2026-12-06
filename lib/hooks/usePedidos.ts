@@ -6,9 +6,11 @@ import {
   actualizarEstadoPedido,
   actualizarPedido,
   cancelarPedido,
+  cerrarRecepcionParcial,
   crearPedido,
   getPedidoDetalle,
   getPedidos,
+  getRecepcionesPorPedido,
   getProductosSugeridos,
   recibirPedido,
   revertirRecepcion,
@@ -38,6 +40,20 @@ export function usePedidoDetalle(id: number | undefined) {
       return getPedidoDetalle(id)
     },
     enabled: !!id,
+    staleTime: 30 * 1000,
+  })
+}
+
+/** Quién recibió la orden y qué observó (mig 347), sin traer los renglones. */
+export function useRecepcionesPedido(pedido_id: number | null | undefined) {
+  return useQuery({
+    // Cuelga de 'pedido-detalle' para invalidarse junto con la orden.
+    queryKey: ['pedido-detalle', pedido_id, 'recepciones'],
+    queryFn: async () =>
+      (await getRecepcionesPorPedido([pedido_id as number])).get(
+        pedido_id as number
+      ) ?? [],
+    enabled: pedido_id != null,
     staleTime: 30 * 1000,
   })
 }
@@ -125,13 +141,7 @@ export function useRecibirPedido() {
       qc.invalidateQueries({ queryKey: ['sugerencias-compra'] })
       qc.invalidateQueries({ queryKey: ['productos-sugeridos'] })
       if (variables.silenciarToasts) return
-      if (_d.es_parcial) {
-        toast.warning(
-          'Recepción parcial registrada · el pedido queda abierto para el faltante'
-        )
-      } else {
-        toast.success('Recepción registrada · deuda provisoria creada')
-      }
+      toast.success('Recepción registrada · deuda provisoria creada')
     },
     onError: (error: Error) => {
       // El trigger de la 328 corta la recepción entera si un renglón sigue
@@ -143,6 +153,41 @@ export function useRecibirPedido() {
         return
       }
       toast.error(`No se pudo registrar la recepción: ${error.message}`)
+    },
+  })
+}
+
+/** Vista previa de "Cerrar con lo recibido": qué renglones salen o se achican. */
+export function usePrevisualizarCierreParcial(pedido_id: number | null) {
+  return useQuery({
+    queryKey: ['cierre-parcial-previa', pedido_id],
+    queryFn: () => cerrarRecepcionParcial(pedido_id as number, null, true),
+    enabled: pedido_id != null,
+    staleTime: 0,
+    retry: false,
+  })
+}
+
+export function useCerrarRecepcionParcial() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      pedidoId,
+      observaciones,
+    }: {
+      pedidoId: number
+      observaciones?: string | null
+    }) => cerrarRecepcionParcial(pedidoId, observaciones ?? null),
+    onSuccess: (_d, vars) => {
+      qc.invalidateQueries({ queryKey: PEDIDOS_KEY })
+      qc.invalidateQueries({ queryKey: ['pedido-detalle', vars.pedidoId] })
+      qc.invalidateQueries({ queryKey: ['cuentas-a-pagar'] })
+      qc.invalidateQueries({ queryKey: ['sugerencias-compra'] })
+      qc.invalidateQueries({ queryKey: ['productos-sugeridos'] })
+      toast.success('Orden cerrada con lo recibido')
+    },
+    onError: (error: Error) => {
+      toast.error(`No se pudo cerrar la orden: ${error.message}`)
     },
   })
 }

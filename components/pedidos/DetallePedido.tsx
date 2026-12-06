@@ -40,6 +40,8 @@ import {
   formatearFechaCorta,
 } from '@/lib/utils/formato'
 import { ModalRecepcion } from './ModalRecepcion'
+import { DialogCerrarParcial } from './DialogCerrarParcial'
+import { RecepcionesPedido } from './RecepcionesPedido'
 
 interface Props {
   pedidoId: number
@@ -51,6 +53,7 @@ export function DetallePedido({ pedidoId }: Props) {
   const cambiarEstado = useActualizarEstadoPedido()
   const cancelar = useCancelarPedido()
   const [modalRecepcionAbierto, setModalRecepcionAbierto] = useState(false)
+  const [cerrandoParcial, setCerrandoParcial] = useState(false)
 
   function handleBorrar() {
     if (!pedido || !usuario || cancelar.isPending) return
@@ -167,14 +170,11 @@ export function DetallePedido({ pedidoId }: Props) {
             {pedido.estado === 'recepcion_parcial' && (
               <Button
                 variant="outline"
-                onClick={() =>
-                  cambiarEstado.mutate({ id: pedido.id, estado: 'recibido' })
-                }
-                disabled={cambiarEstado.isPending}
+                onClick={() => setCerrandoParcial(true)}
                 className="border-[#6f3a2a]/30 text-[#6f3a2a] hover:bg-[#6f3a2a]/10 hover:text-[#391511] gap-1.5"
               >
                 <Check className="h-4 w-4" />
-                Cerrar recepción
+                Cerrar con lo recibido
               </Button>
             )}
             {pedido.estado !== 'cancelado' && (
@@ -238,6 +238,14 @@ export function DetallePedido({ pedidoId }: Props) {
           />
         </div>
       </div>
+
+      {/* Quién recibió cada entrega y qué observó (mig 347) */}
+      <RecepcionesPedido recepciones={pedido.recepciones} />
+
+      <DialogCerrarParcial
+        pedido={cerrandoParcial ? pedido : null}
+        onCerrar={() => setCerrandoParcial(false)}
+      />
 
       {/* Items */}
       <div className="bg-white border border-[#e4c9b0]/60 rounded-2xl overflow-hidden shadow-sm">

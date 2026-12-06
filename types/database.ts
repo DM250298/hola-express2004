@@ -5106,6 +5106,35 @@ export interface Database {
         Update: PedidoUpdate
         Relationships: []
       }
+      /** Una fila por entrega recibida o cierre de parcial (mig 347). Solo lectura: escriben los RPC. */
+      recepciones_pedido: {
+        Row: {
+          id: number
+          pedido_id: number
+          usuario_id: string | null
+          tipo: 'entrega' | 'cierre'
+          observaciones: string | null
+          created_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: [
+          {
+            foreignKeyName: 'recepciones_pedido_pedido_id_fkey'
+            columns: ['pedido_id']
+            isOneToOne: false
+            referencedRelation: 'pedidos'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'recepciones_pedido_usuario_id_fkey'
+            columns: ['usuario_id']
+            isOneToOne: false
+            referencedRelation: 'usuarios'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       items_pedido: {
         Row: ItemPedidoRow
         Insert: ItemPedidoInsert
@@ -6004,6 +6033,28 @@ export interface Database {
             variacion_pct: number
           }[]
         }
+      }
+      /** Envoltorio de fn_recibir_pedido (mig 349): anota quién recibió y nunca deja la orden parcial. */
+      fn_registrar_recepcion: {
+        Args: {
+          p_pedido_id: number
+          p_proveedor_id: number
+          p_usuario_id: string
+          p_condicion_pago_dias: number
+          p_items: Json
+          p_no_vino?: Json
+          p_observaciones?: string | null
+        }
+        Returns: Json
+      }
+      /** Cierra una orden "recibido en parte" con lo que llegó (mig 348). */
+      fn_cerrar_recepcion_parcial: {
+        Args: {
+          p_pedido_id: number
+          p_observaciones?: string | null
+          p_previsualizar?: boolean
+        }
+        Returns: Json
       }
       fn_revertir_recepcion: {
         Args: { p_pedido_id: number }
