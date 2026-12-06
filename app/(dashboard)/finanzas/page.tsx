@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
-import { createServerClient } from '@/lib/supabase/server'
+import { getSesionServidor } from '@/lib/sesionServidor'
 import { PantallaFinanzas } from '@/components/finanzas/PantallaFinanzas'
-import { PERMISOS_POR_ROL_LEGACY } from '@/lib/permisos'
 
 export const metadata = {
   title: 'Finanzas y tesorería — ¡Hola! Express',
@@ -13,28 +12,9 @@ export default async function PaginaFinanzas({
   searchParams: Promise<{ tab?: string }>
 }) {
   // Doble protección: solo entran los roles con permiso 'finanzas'.
-  const supabase = await createServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) redirect('/login')
-
-  const { data: perfil } = await supabase
-    .from('usuarios')
-    .select('rol')
-    .eq('id', user.id)
-    .single<{ rol: string }>()
-
-  const rol = perfil?.rol ?? 'cajero'
-
-  let permisos: string[] = PERMISOS_POR_ROL_LEGACY[rol] ?? []
-  const { data: rolData } = await supabase
-    .from('roles')
-    .select('permisos')
-    .eq('codigo', rol)
-    .maybeSingle<{ permisos: string[] }>()
-  if (rolData?.permisos) permisos = rolData.permisos
+  const sesion = await getSesionServidor()
+  if (!sesion) redirect('/login')
+  const { permisos } = sesion
 
   if (!permisos.includes('finanzas')) {
     redirect('/')

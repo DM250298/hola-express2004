@@ -12,11 +12,10 @@ export default async function PaginaLogin({
   searchParams: Promise<{ motivo?: string }>
 }) {
   const supabase = await createServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Verificación local del token (sin ir al servidor de Auth).
+  const { data } = await supabase.auth.getClaims()
 
-  if (user) redirect('/')
+  if (data?.claims?.sub) redirect('/')
 
   // `?motivo=turno_cerrado`: el POS cierra la sesión al cerrar la caja y
   // manda acá; el formulario muestra el aviso correspondiente.

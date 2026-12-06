@@ -35,8 +35,9 @@ function sumarDias(iso: string, n: number): string {
 
 async function usuarioActualId(): Promise<string | null> {
   const supabase = createClient()
-  const { data } = await supabase.auth.getUser()
-  return data.user?.id ?? null
+  // Sesión local (sin red): alcanza para saber quién opera; RLS valida el token.
+  const { data } = await supabase.auth.getSession()
+  return data.session?.user.id ?? null
 }
 
 // ─── Turnos ───────────────────────────────────────────────────────────────────

@@ -77,6 +77,17 @@ const PERMISO_RUTA: Record<string, string[]> = {
   usuarios_roles: ['/configuracion/usuarios'],
 }
 
+/**
+ * Permisos por usuario, en memoria de la instancia, por un minuto. El
+ * middleware corre en CADA pedido (navegación, /api, precargas): sin esto
+ * eran dos consultas a la base por pedido. Un cambio de rol o de permisos
+ * tarda como mucho un minuto en reflejarse en las rutas; RLS y los RPC (el
+ * control real) lo ven al instante.
+ */
+const PERMISOS_TTL_MS = 60_000
+const PERMISOS_MAX_ENTRADAS = 500
+const cachePermisos = new Map<string, { permisos: string[]; vence: number }>()
+
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
 
@@ -101,9 +112,12 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // getClaims() renueva el token si venció (igual que getUser) y verifica la
+  // firma con la clave pública del proyecto, sin un viaje al servidor de Auth
+  // por pedido. Con la clave simétrica vieja auth-js cae solo a getUser().
+  const { data: sesion } = await supabase.auth.getClaims()
+  const userId = sesion?.claims?.sub
+  const user = userId ? { id: userId } : null
 
   const { pathname } = request.nextUrl
 
@@ -134,22 +148,42 @@ export async function middleware(request: NextRequest) {
 
   // Control de acceso por permisos del rol (si hay usuario)
   if (user) {
-    const { data: perfil } = await supabase
-      .from('usuarios')
-      .select('rol')
-      .eq('id', user.id)
-      .single()
+    const ahora = Date.now()
+    const enCache = cachePermisos.get(user.id)
+    let permisosUsuario: string[] | null =
+      enCache && enCache.vence > ahora ? enCache.permisos : null
 
-    const rol = (perfil?.rol as string | undefined) ?? null
-    if (rol) {
-      // Permisos: tabla `roles` con fallback al mapeo de roles base.
-      let permisos: string[] = PERMISOS_POR_ROL_LEGACY[rol] ?? []
-      const { data: rolData } = await supabase
-        .from('roles')
-        .select('permisos')
-        .eq('codigo', rol)
-        .maybeSingle()
-      if (rolData?.permisos) permisos = rolData.permisos as string[]
+    if (!permisosUsuario) {
+      const { data: perfil } = await supabase
+        .from('usuarios')
+        .select('rol')
+        .eq('id', user.id)
+        .single()
+
+      const rol = (perfil?.rol as string | undefined) ?? null
+      if (rol) {
+        // Permisos: tabla `roles` con fallback al mapeo de roles base.
+        permisosUsuario = PERMISOS_POR_ROL_LEGACY[rol] ?? []
+        const { data: rolData, error: errorRol } = await supabase
+          .from('roles')
+          .select('permisos')
+          .eq('codigo', rol)
+          .maybeSingle()
+        if (rolData?.permisos) permisosUsuario = rolData.permisos as string[]
+        // Solo se guarda una lectura completa: si la base falló, se reintenta
+        // en el próximo pedido en vez de dejar un minuto el fallback.
+        if (!errorRol) {
+          if (cachePermisos.size >= PERMISOS_MAX_ENTRADAS) cachePermisos.clear()
+          cachePermisos.set(user.id, {
+            permisos: permisosUsuario,
+            vence: ahora + PERMISOS_TTL_MS,
+          })
+        }
+      }
+    }
+
+    if (permisosUsuario) {
+      const permisos = permisosUsuario
 
       // ── Celular / tablet → hub móvil ─────────────────────────────────
       // El dashboard y el POS son de ESCRITORIO. En cualquier dispositivo
