@@ -2935,6 +2935,8 @@ export type MedioPagoRow = {
   mp_channel: 'point' | 'qr' | null
   orden: number
   comision_porcentaje: number
+  /** % de IIBB que se retiene en este medio (ej: 0 en transferencia). NULL = usa el de la cuenta destino (mig 351). */
+  retencion_iibb_porcentaje: number | null
   dias_acreditacion: number
   cuenta_id: number | null
   /** false = el medio NO acredita cuenta al vender (efectivo: entra a la bóveda recién con el arqueo). El trigger de DB lo fuerza para 'efectivo'. */
@@ -2958,6 +2960,7 @@ export type MedioPagoInsert = {
   mp_channel?: 'point' | 'qr' | null
   orden?: number
   comision_porcentaje?: number
+  retencion_iibb_porcentaje?: number | null
   dias_acreditacion?: number
   cuenta_id?: number | null
   acredita_en_venta?: boolean
@@ -2978,6 +2981,7 @@ export type MedioPagoUpdate = {
   mp_channel?: 'point' | 'qr' | null
   orden?: number
   comision_porcentaje?: number
+  retencion_iibb_porcentaje?: number | null
   dias_acreditacion?: number
   cuenta_id?: number | null
   acredita_en_venta?: boolean
