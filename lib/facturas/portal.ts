@@ -80,7 +80,8 @@ export interface FilaPortal {
   fecha_comprobante: string
   /**
    * Desde cuándo el proveedor debe la factura (yyyy-MM-dd); null si no está
-   * marcada o si la factura ya se cargó.
+   * marcada. La marca sigue aunque se haya cargado un comprobante (un remito o
+   * un ticket mientras llega la factura): se saca a mano con "Ya llegó".
    */
   adeudada_desde: string | null
   adeudada_nota: string | null
@@ -170,9 +171,9 @@ export function marcasDe(
     if (!cuenta.tiene_factura && cuenta.estado === 'pagada') {
       m.push('pagada_sin_factura')
     }
-    if (estado === 'sin_factura' && proveedorDebe) {
-      m.push('proveedor_debe')
-    }
+    // La marca no depende del estado: cargar un comprobante provisorio no
+    // la borraba en la base, pero la escondía y la bandeja quedaba en 0.
+    if (proveedorDebe) m.push('proveedor_debe')
   } else if (factura) {
     m.push('pago_inmediato')
   }
@@ -207,7 +208,7 @@ export function armarFilasPortal(
   for (const c of cuentas) {
     const f = facturaPorCuenta.get(c.id) ?? null
     const estado = estadoFactura(c, f)
-    const adeudada = estado === 'sin_factura' ? (adeudadas.get(c.id) ?? null) : null
+    const adeudada = adeudadas.get(c.id) ?? null
     filas.push({
       clave: `c-${c.id}`,
       cuenta: c,
@@ -326,8 +327,10 @@ export function filtrarFilas(
     if (filtros.proveedorId != null && f.proveedor_id !== filtros.proveedorId) {
       return false
     }
-    // El período acota solo las pagadas: lo abierto se muestra siempre.
+    // El período acota solo las pagadas: lo abierto se muestra siempre. La
+    // bandeja "Las debe el proveedor" muestra todas, pagadas o no.
     if (
+      !filtros.soloProveedorDebe &&
       f.estado === 'pagada' &&
       (f.fecha_referencia < filtros.desde || f.fecha_referencia > filtros.hasta)
     ) {
@@ -388,19 +391,23 @@ export function resumirPortal(
     pagadas: { cantidad: 0, total: 0, sin_factura: 0 },
     porEstado: { todas: base.length, sin_factura: 0, a_pagar: 0, vencida: 0, pagada: 0 },
   }
+  // "Las debe el proveedor" mira todas las filas marcadas, en cualquier
+  // estado y sin el período (mismo criterio que la bandeja).
+  for (const f of filas) {
+    if (!f.adeudada_desde) continue
+    if (filtros.proveedorId != null && f.proveedor_id !== filtros.proveedorId) continue
+    r.proveedor_debe.cantidad += 1
+    r.proveedor_debe.estimado += f.total
+    if (!r.proveedor_debe.mas_vieja || f.adeudada_desde < r.proveedor_debe.mas_vieja) {
+      r.proveedor_debe.mas_vieja = f.adeudada_desde
+    }
+  }
   for (const f of base) {
     r.porEstado[f.estado] += 1
     switch (f.estado) {
       case 'sin_factura':
         r.sin_factura.cantidad += 1
         r.sin_factura.estimado += f.total
-        if (f.adeudada_desde) {
-          r.proveedor_debe.cantidad += 1
-          r.proveedor_debe.estimado += f.total
-          if (!r.proveedor_debe.mas_vieja || f.adeudada_desde < r.proveedor_debe.mas_vieja) {
-            r.proveedor_debe.mas_vieja = f.adeudada_desde
-          }
-        }
         break
       case 'a_pagar':
       case 'vencida':

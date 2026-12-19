@@ -814,6 +814,14 @@ de precios y stock. Tablas: `pedidos_tienda`, `items_pedido_tienda`.
   circuito (`Σ arqueos + Σ manuales − Σ remesas`) sirve solo de contraste vía
   `descuadre` en `getSaldoCajaFuerte`. Nunca editar `saldo_actual` de la
   bóveda a mano.
+- **Mostrar una columna `date`**: `formatearFechaCorta`/`formatearFecha` ya
+  arman `yyyy-MM-dd` en hora local (`aFechaLocal`, `lib/utils/fechaLocal.ts`).
+  Nunca `new Date('yyyy-MM-dd')` para mostrar: se lee en UTC y en Argentina
+  sale el día anterior (pasaba con la entrega esperada, el libro y las cuotas).
+- **Medio de pago de una venta**: `ventas.medio_pago` es solo el medio de
+  mayor monto. Para sumar o filtrar por medio usar las líneas de
+  `pagos_venta` (`lib/ventas/mediosVenta.ts`), como el arqueo del turno: con
+  `ventas.total` una venta mixta contaba entera como efectivo.
 - **Columnas `date` vs. rango del período**: `egresos.fecha`,
   `movimientos_cuenta.fecha` y `arqueos_tesoreria.fecha` son `date`.
   Filtrarlas contra el ISO del período (o su `.slice(0,10)`) usa la fecha

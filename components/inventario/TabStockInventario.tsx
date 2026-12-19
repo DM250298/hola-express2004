@@ -21,6 +21,7 @@ import { PanelPendientes } from './PanelPendientes'
 import { TablaStock } from './TablaStock'
 import { useProductosConStock, useUbicaciones } from '@/lib/hooks/useInventario'
 import { useProductosConLotesPorVencer } from '@/lib/hooks/useVencimientos'
+import { useQuiebresActivos } from '@/lib/hooks/useQuiebres'
 import { useCategorias } from '@/lib/hooks/useCategorias'
 import { useProveedores } from '@/lib/hooks/useProveedores'
 import { useUsuario } from '@/lib/hooks/useUsuario'
@@ -64,6 +65,9 @@ export function TabStockInventario() {
   const [proveedorFiltro, setProveedorFiltro] = useState<string>(TODOS_PROV)
   const [ubicacionFiltro, setUbicacionFiltro] = useState<string>(TODAS_UBIC)
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoStock | null>(null)
+  // Tarjeta "Quiebres activos": productos con un quiebre abierto (mig 172).
+  // Antes compartía el filtro de "Sin stock" y mostraba otra lista.
+  const [soloQuiebres, setSoloQuiebres] = useState(false)
   // Activos / inactivos / todos: permite encontrar productos dados de baja
   // para reactivarlos sin salir de Stock.
   const [estadoProducto, setEstadoProducto] = useState<EstadoProducto>('activos')
@@ -93,7 +97,13 @@ export function TabStockInventario() {
     [busqueda, categoriaFiltro, proveedorFiltro, ubicacionFiltro, estadoFiltro, estadoProducto, orden]
   )
 
-  const { data: productos, isLoading, isError } = useProductosConStock(filtros)
+  const { data: productosTodos, isLoading, isError } = useProductosConStock(filtros)
+  const { data: quiebresActivos } = useQuiebresActivos()
+  const productos = useMemo(() => {
+    if (!soloQuiebres || !productosTodos) return productosTodos
+    const ids = new Set((quiebresActivos ?? []).map((q) => q.producto_id))
+    return productosTodos.filter((p) => ids.has(p.id))
+  }, [productosTodos, quiebresActivos, soloQuiebres])
   const { data: categorias } = useCategorias()
   const { data: proveedores } = useProveedores()
   const { data: ubicaciones } = useUbicaciones()
@@ -128,7 +138,7 @@ export function TabStockInventario() {
 
   useEffect(() => {
     setPagina(0)
-  }, [filtros])
+  }, [filtros, soloQuiebres])
 
   const productosPagina = useMemo(
     () => paginarArreglo(productos ?? [], pagina, porPagina),
@@ -141,6 +151,7 @@ export function TabStockInventario() {
     proveedorFiltro !== TODOS_PROV ||
     ubicacionFiltro !== TODAS_UBIC ||
     estadoFiltro !== null ||
+    soloQuiebres ||
     estadoProducto !== 'activos'
 
   // Exporta la lista COMPLETA filtrada (no solo la página visible).
@@ -153,6 +164,7 @@ export function TabStockInventario() {
     if (proveedorFiltro !== TODOS_PROV)
       partes.push(itemsProveedor[proveedorFiltro] ?? 'Proveedor')
     if (ubicacionFiltro !== TODAS_UBIC) partes.push(ubicacionFiltro)
+    if (soloQuiebres) partes.push('Quiebres activos')
     if (estadoFiltro)
       partes.push(
         { normal: 'Stock normal', bajo: 'Stock bajo', critico: 'Sin stock' }[
@@ -245,7 +257,15 @@ export function TabStockInventario() {
     <div className="space-y-5">
       <PanelPendientes
         estadoFiltro={estadoFiltro}
-        onCambiarFiltro={setEstadoFiltro}
+        onCambiarFiltro={(e) => {
+          setEstadoFiltro(e)
+          setSoloQuiebres(false)
+        }}
+        soloQuiebres={soloQuiebres}
+        onCambiarQuiebres={(v) => {
+          setSoloQuiebres(v)
+          if (v) setEstadoFiltro(null)
+        }}
       />
 
       {/* Filtros */}

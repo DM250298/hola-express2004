@@ -8,6 +8,7 @@ import type {
   PagoVentaRow,
   VentaRow,
 } from '@/types/database'
+import { montoDelMedio, pagosDeVenta, type LineaPago } from '@/lib/ventas/mediosVenta'
 
 /** Quién se llevó la venta: cliente del CRM o empleado con fiado. */
 export type TipoCliente = 'cliente' | 'empleado'
@@ -18,6 +19,13 @@ export interface VentaListadoRow extends VentaRow {
   /** Nombre del cliente/deudor. null = venta al mostrador. */
   cliente_nombre: string | null
   cliente_tipo: TipoCliente | null
+  /** Líneas de pago (pagos_venta). Una venta mixta trae más de una. */
+  pagos: LineaPago[]
+  /**
+   * Con filtro por medio: lo que entró por ESE medio en la venta (en una
+   * mixta es menos que el total). Sin filtro, el total de la venta.
+   */
+  monto_filtrado: number
 }
 
 /** Nombre visible de un empleado, mismo criterio que `fn_buscar_deudores`. */
@@ -83,6 +91,7 @@ export async function getVentas(
     usuarios: { nombre: string } | null
     clientes: { nombre: string } | null
     items_venta: Array<{ cantidad: number }>
+    pagos_venta: Array<{ medio_pago: string; monto: number }> | null
   }
 
   // El embed de clientes cubre el CRM y el fiado a cliente (el RPC asocia el
@@ -91,12 +100,16 @@ export async function getVentas(
     traerTodo<FilaCruda>(() => {
       let q = supabase
         .from('ventas')
-        .select('*, usuarios(nombre), clientes(nombre), items_venta(cantidad)')
+        .select(
+          '*, usuarios(nombre), clientes(nombre), items_venta(cantidad), pagos_venta(medio_pago, monto)'
+        )
         .order('fecha', { ascending: false })
 
       if (filtros.desde) q = q.gte('fecha', filtros.desde)
       if (filtros.hasta) q = q.lte('fecha', filtros.hasta)
-      if (filtros.medio_pago) q = q.eq('medio_pago', filtros.medio_pago)
+      // El filtro por medio va en memoria, por las líneas de pago: filtrar
+      // por ventas.medio_pago (el medio de mayor monto) dejaba afuera la parte
+      // de Mercado Pago de una venta mixta con más efectivo.
       if (filtros.turno_id) q = q.eq('turno_id', filtros.turno_id)
       if (filtros.estado) q = q.eq('estado', filtros.estado)
       if (filtros.lista_precio) q = q.eq('lista_precio', filtros.lista_precio)
@@ -105,10 +118,15 @@ export async function getVentas(
     mapaFiadosEmpleado(filtros),
   ])
 
-  return data.map(({ usuarios, clientes, items_venta, ...resto }) => {
+  const filas = data.map(({ usuarios, clientes, items_venta, pagos_venta, ...resto }) => {
     const empleado = fiadosEmpleado.get(resto.id) ?? null
+    const pagos = pagosDeVenta({ ...resto, pagos: pagos_venta })
     return {
       ...resto,
+      pagos,
+      monto_filtrado: filtros.medio_pago
+        ? montoDelMedio({ ...resto, pagos }, filtros.medio_pago)
+        : Number(resto.total),
       cajero_nombre: usuarios?.nombre ?? null,
       // El cliente del CRM manda: si la venta lo tiene, es el titular.
       cliente_nombre: clientes?.nombre ?? empleado,
@@ -123,6 +141,8 @@ export async function getVentas(
       ),
     }
   })
+
+  return filtros.medio_pago ? filas.filter((v) => v.monto_filtrado > 0) : filas
 }
 
 export interface VentaDetalleCompleta {

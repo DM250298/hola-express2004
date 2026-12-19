@@ -323,7 +323,7 @@ export function DrawerFactura({
                 Cargar factura
               </Button>
             )}
-            {estado === 'sin_factura' && cuenta && (
+            {cuenta && (estado === 'sin_factura' || fila.adeudada_desde) && (
               <Button
                 variant="outline"
                 onClick={() => onMarcarAdeudada(fila)}

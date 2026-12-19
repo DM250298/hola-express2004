@@ -27,6 +27,9 @@ import type { EstadoStock } from '@/lib/queries/inventario'
 interface Props {
   estadoFiltro: EstadoStock | null
   onCambiarFiltro: (estado: EstadoStock | null) => void
+  /** Filtro propio de la tarjeta "Quiebres activos" (no es "Sin stock"). */
+  soloQuiebres: boolean
+  onCambiarQuiebres: (v: boolean) => void
 }
 
 /**
@@ -34,7 +37,12 @@ interface Props {
  * Las de stock FILTRAN la tabla; las de otros módulos NAVEGAN (gateadas por
  * permiso). Reemplaza al antiguo PanelAlertas (que solo cubría stock).
  */
-export function PanelPendientes({ estadoFiltro, onCambiarFiltro }: Props) {
+export function PanelPendientes({
+  estadoFiltro,
+  onCambiarFiltro,
+  soloQuiebres,
+  onCambiarQuiebres,
+}: Props) {
   const { data: usuario } = useUsuario()
   const { data: alertas, isLoading } = useResumenAlertasStock()
   const { data: venc } = useResumenVencimientos()
@@ -116,11 +124,9 @@ export function PanelPendientes({ estadoFiltro, onCambiarFiltro }: Props) {
           }
           icono={Timer}
           color="#9e2f25"
-          activo={estadoFiltro === 'critico'}
+          activo={soloQuiebres}
           destacar={quiebresActivos > 0}
-          onClick={() =>
-            onCambiarFiltro(estadoFiltro === 'critico' ? null : 'critico')
-          }
+          onClick={() => onCambiarQuiebres(!soloQuiebres)}
         />
       )}
       {puedeVencimientos && (

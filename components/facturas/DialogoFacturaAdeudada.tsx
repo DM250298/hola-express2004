@@ -40,6 +40,9 @@ export function DialogoFacturaAdeudada({ fila, onCerrar }: Props) {
 
   const cuentaId = fila?.cuenta?.id ?? null
   const yaMarcada = !!fila?.adeudada_desde
+  // Con un comprobante ya cargado la base no deja marcar ni cambiar la nota
+  // (mig 343): solo se puede sacar la marca cuando llega la factura.
+  const conComprobante = fila != null && fila.estado !== 'sin_factura'
 
   function guardar(adeudada: boolean) {
     if (cuentaId == null) return
@@ -76,10 +79,13 @@ export function DialogoFacturaAdeudada({ fila, onCerrar }: Props) {
             onChange={(e) => setNota(e.target.value)}
             placeholder="Ej.: la trae el viajante el lunes"
             maxLength={200}
+            disabled={conComprobante}
             className="border-[#e4c9b0] bg-white"
           />
           <p className="text-[11px] text-[#6f3a2a]">
-            Queda en la bandeja &quot;Las debe el proveedor&quot; hasta que cargues la factura.
+            {conComprobante
+              ? 'Ya hay un comprobante cargado. Cuando llegue la factura del proveedor, sacá la marca.'
+              : 'Queda en la bandeja “Las debe el proveedor” hasta que la saques a mano, aunque cargues un remito o un ticket.'}
           </p>
         </div>
 
@@ -91,7 +97,7 @@ export function DialogoFacturaAdeudada({ fila, onCerrar }: Props) {
               disabled={marcar.isPending}
               className="mr-auto text-[#6f3a2a] hover:bg-[#f9d2a2]/40"
             >
-              Ya no la debe
+              {conComprobante ? 'Ya llegó la factura' : 'Ya no la debe'}
             </Button>
           )}
           <Button
@@ -102,14 +108,16 @@ export function DialogoFacturaAdeudada({ fila, onCerrar }: Props) {
           >
             Cancelar
           </Button>
-          <Button
-            onClick={() => guardar(true)}
-            disabled={marcar.isPending}
-            className="bg-[#f9b44c] hover:bg-[#e4a42a] text-[#391511] font-bold"
-          >
-            {marcar.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-            {yaMarcada ? 'Guardar nota' : 'Sí, la debe'}
-          </Button>
+          {!conComprobante && (
+            <Button
+              onClick={() => guardar(true)}
+              disabled={marcar.isPending}
+              className="bg-[#f9b44c] hover:bg-[#e4a42a] text-[#391511] font-bold"
+            >
+              {marcar.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              {yaMarcada ? 'Guardar nota' : 'Sí, la debe'}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
