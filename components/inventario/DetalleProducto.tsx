@@ -40,6 +40,8 @@ import {
   useHistorialMovimientos,
   useProductoDetalle,
 } from '@/lib/hooks/useInventario'
+import { coberturaCombo, combosArmables } from '@/lib/inventario/combo'
+import { HistorialVentasCombo, PanelComponentesCombo } from './FichaCombo'
 import { useUsuario } from '@/lib/hooks/useUsuario'
 import { puedeCargarPlu, tienePermiso } from '@/lib/permisos'
 import { calcularEstadoStock } from '@/lib/queries/inventario'
@@ -55,7 +57,10 @@ import { ModalEliminarProducto } from './ModalEliminarProducto'
 import { ModalCodigoBarras } from '@/components/movil/ModalCodigoBarras'
 import { ModalPluBalanza } from '@/components/productos/ModalPluBalanza'
 import { estadoCodigo } from '@/lib/utils/codigoBarras'
-import { useToggleProductoActivo } from '@/lib/hooks/useProductos'
+import {
+  useComponentesCombo,
+  useToggleProductoActivo,
+} from '@/lib/hooks/useProductos'
 import { DrawerProducto } from '@/components/configuracion/productos/DrawerProducto'
 import { GraficoEvolucionStock } from './GraficoEvolucionStock'
 import { PanelUbicacionProducto } from '@/components/mapa/PanelUbicacionProducto'
@@ -129,6 +134,9 @@ export function DetalleProducto({ productoId }: Props) {
   const { data: producto, isLoading: cargandoProd, isError } =
     useProductoDetalle(productoId)
   const { data: cobertura } = useCoberturaProducto(productoId)
+  // Combo / pack (mig 112): sin stock ni movimientos propios. Se detecta por
+  // tener componentes, igual que fn_crear_venta.
+  const { data: componentes } = useComponentesCombo(productoId, true)
   const { data: usuario } = useUsuario()
   const [pagina, setPagina] = useState(0)
   const [modalAjusteAbierto, setModalAjusteAbierto] = useState(false)
@@ -200,6 +208,18 @@ export function DetalleProducto({ productoId }: Props) {
   // dos lados muestran la misma cifra.
   const margenPct = producto.precio_costo > 0 ? producto.margen : null
   const gananciaUnidad = producto.precio_costo * (producto.margen / 100)
+
+  const esCombo = (componentes?.length ?? 0) > 0
+  const armables = esCombo ? combosArmables(componentes!) : null
+  // La cobertura de la vista usa productos.stock_actual, que en un combo es
+  // siempre 0 ("0 días, crítico"). Para el combo se calcula con lo armable.
+  const coberturaFicha =
+    esCombo && cobertura
+      ? {
+          ...cobertura,
+          dias_cobertura: coberturaCombo(armables, Number(cobertura.promedio_diario)),
+        }
+      : cobertura
 
   const totalPaginas = Math.ceil((historial?.total ?? 0) / POR_PAGINA)
   const hayPaginaAnterior = pagina > 0
@@ -344,28 +364,49 @@ export function DetalleProducto({ productoId }: Props) {
 
         {/* Stats grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <StatBlock
-            etiqueta="Stock actual"
-            valor={formatearCantidad(producto.stock_actual, porPeso)}
-            destacar={estadoStock !== 'normal'}
-            badge={<BadgeEstadoStock estado={estadoStock} />}
-          />
-          <StatBlock
-            etiqueta="Stock mínimo"
-            valor={formatearCantidad(producto.stock_minimo, porPeso)}
-          />
-          <StatBlock
-            etiqueta="Stock máximo"
-            valor={
-              producto.stock_maximo == null
-                ? 'sin tope'
-                : formatearCantidad(producto.stock_maximo, porPeso)
-            }
-            destacar={
-              producto.stock_maximo != null &&
-              producto.stock_actual > producto.stock_maximo
-            }
-          />
+          {esCombo ? (
+            <>
+              <StatBlock
+                etiqueta="Se pueden armar"
+                valor={armables == null ? 'sin tope' : formatearNumero(armables)}
+                destacar={armables === 0}
+                badge={
+                  <span className="text-[11px] text-[#6f3a2a]">
+                    con el stock de los componentes
+                  </span>
+                }
+              />
+              <StatBlock
+                etiqueta="Vendidos 14 días"
+                valor={formatearCantidad(Number(cobertura?.ventas_14d ?? 0), porPeso)}
+              />
+            </>
+          ) : (
+            <>
+              <StatBlock
+                etiqueta="Stock actual"
+                valor={formatearCantidad(producto.stock_actual, porPeso)}
+                destacar={estadoStock !== 'normal'}
+                badge={<BadgeEstadoStock estado={estadoStock} />}
+              />
+              <StatBlock
+                etiqueta="Stock mínimo"
+                valor={formatearCantidad(producto.stock_minimo, porPeso)}
+              />
+              <StatBlock
+                etiqueta="Stock máximo"
+                valor={
+                  producto.stock_maximo == null
+                    ? 'sin tope'
+                    : formatearCantidad(producto.stock_maximo, porPeso)
+                }
+                destacar={
+                  producto.stock_maximo != null &&
+                  producto.stock_actual > producto.stock_maximo
+                }
+              />
+            </>
+          )}
           <StatBlock
             etiqueta="Precio venta"
             valor={<MontoARS monto={producto.precio_venta} />}
@@ -423,7 +464,7 @@ export function DetalleProducto({ productoId }: Props) {
       </div>
 
       {/* Velocidad de venta */}
-      <PanelCobertura cobertura={cobertura ?? null} porPeso={porPeso} />
+      <PanelCobertura cobertura={coberturaFicha ?? null} porPeso={porPeso} />
 
       {/* Ubicación física (Fase B; se oculta solo si la mig 170 no corrió) */}
       <PanelUbicacionProducto productoId={producto.id} />
@@ -431,7 +472,12 @@ export function DetalleProducto({ productoId }: Props) {
       {/* Margen real y quiebres (Fase C; se oculta si la mig 178 no corrió) */}
       <PanelInteligenciaSku productoId={producto.id} />
 
-      {/* Gráfico de evolución */}
+      {esCombo && (
+        <PanelComponentesCombo componentes={componentes!} armables={armables} />
+      )}
+
+      {/* Gráfico de evolución (un combo no tiene stock propio que graficar) */}
+      {!esCombo && (
       <div className="bg-white border border-[#e4c9b0]/60 rounded-2xl p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-3">
           <TrendingUp className="h-4 w-4 text-[#f9b44c]" />
@@ -444,8 +490,12 @@ export function DetalleProducto({ productoId }: Props) {
           porPeso={porPeso}
         />
       </div>
+      )}
 
-      {/* Historial */}
+      {/* Historial: de un combo, sus ventas; del resto, los movimientos */}
+      {esCombo ? (
+        <HistorialVentasCombo productoId={producto.id} />
+      ) : (
       <div className="bg-white border border-[#e4c9b0]/60 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-5 py-4 border-b border-[#e4c9b0]/60 bg-[#fdfaf6] flex items-center gap-2">
           <Box className="h-4 w-4 text-[#391511]" />
@@ -583,6 +633,7 @@ export function DetalleProducto({ productoId }: Props) {
           </>
         )}
       </div>
+      )}
 
       {/* Editar / asignar código de barras (permiso `compras` o `recepcion`;
           también sirve con lector USB o tipeando — la cámara es opcional).
