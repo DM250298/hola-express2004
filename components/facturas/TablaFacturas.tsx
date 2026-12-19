@@ -213,7 +213,7 @@ export function TablaFacturas({
                     >
                       {ETIQUETA_ACCION[f.accion]}
                     </Button>
-                    {f.estado === 'sin_factura' && f.cuenta && (
+                    {f.cuenta && (f.estado === 'sin_factura' || f.adeudada_desde) && (
                       <button
                         type="button"
                         onClick={(e) => {

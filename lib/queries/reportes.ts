@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { totalesPorMedio } from '@/lib/ventas/mediosVenta'
 import { costoDesdeEmbed, type CostoEmbed } from '@/lib/queries/productos'
 import { traerTodo } from '@/lib/supabase/paginacion'
 import { fechaLocal } from '@/lib/utils/periodos'
@@ -37,7 +38,12 @@ export async function getReporteVentas(
 ): Promise<ReporteVentas> {
   const supabase = createClient()
 
-  type VentaFila = { total: number; fecha: string; medio_pago: MedioPago }
+  type VentaFila = {
+    total: number
+    fecha: string
+    medio_pago: MedioPago
+    pagos_venta: Array<{ medio_pago: string; monto: number }> | null
+  }
 
   // Paginado: con más de 1000 ventas en el período el Max Rows de PostgREST
   // truncaba el reporte entero en silencio (KPIs, gráfico y PDF salían de las
@@ -46,7 +52,7 @@ export async function getReporteVentas(
   const ventas = await traerTodo<VentaFila>(() =>
     supabase
       .from('ventas')
-      .select('total, fecha, medio_pago')
+      .select('total, fecha, medio_pago, pagos_venta(medio_pago, monto)')
       .eq('estado', 'completada')
       .gte('fecha', desde)
       .lte('fecha', hasta)
@@ -73,14 +79,11 @@ export async function getReporteVentas(
     }
   }
 
-  // Por medio de pago (dinámico — los medios ya no son fijos)
-  const por_medio_pago: ReporteVentas['por_medio_pago'] = {}
-  for (const v of ventas) {
-    const k = v.medio_pago
-    if (!por_medio_pago[k]) por_medio_pago[k] = { total: 0, cantidad: 0 }
-    por_medio_pago[k].total += Number(v.total)
-    por_medio_pago[k].cantidad += 1
-  }
+  // Por medio de pago, por línea de pago: una venta mixta reparte su total
+  // entre sus medios (antes iba entera al medio de mayor monto).
+  const por_medio_pago: ReporteVentas['por_medio_pago'] = totalesPorMedio(
+    ventas.map((v) => ({ ...v, pagos: v.pagos_venta }))
+  )
 
   // Por franja horaria
   const por_franja: ReporteVentas['por_franja'] = {

@@ -29,6 +29,7 @@ import {
 } from '@/components/shared/PaginadorTabla'
 import { DrawerDetalleVenta } from './DrawerDetalleVenta'
 import { useVentasListado } from '@/lib/hooks/useVentasListado'
+import { esMixta } from '@/lib/ventas/mediosVenta'
 import { useMediosPago } from '@/lib/hooks/useMediosPago'
 import {
   etiquetaMedioFallback,
@@ -125,8 +126,10 @@ export function PantallaVentas() {
     [ventas, pagina, porPagina]
   )
 
+  // Con filtro por medio suma solo lo cobrado por ese medio: en una venta
+  // mixta, la parte de los otros medios no entra.
   const totalPeriodo = (ventas ?? []).reduce(
-    (acc, v) => acc + Number(v.total),
+    (acc, v) => acc + Number(v.monto_filtrado),
     0
   )
 
@@ -339,6 +342,7 @@ export function PantallaVentas() {
                 {ventasPagina.map((v) => {
                   const info = medioInfo.get(v.medio_pago)
                   const Icono = resolverIconoMedio(info?.icono)
+                  const mixta = esMixta(v)
                   return (
                     <TableRow
                       key={v.id}
@@ -379,10 +383,27 @@ export function PantallaVentas() {
                         {v.cantidad_items}
                       </TableCell>
                       <TableCell>
-                        <span className="inline-flex items-center gap-1 text-xs text-[#391511]">
-                          <Icono className="h-3.5 w-3.5 text-[#6f3a2a]" />
-                          {info?.nombre ?? etiquetaMedioFallback(v.medio_pago)}
-                        </span>
+                        {mixta ? (
+                          <div className="text-xs text-[#391511] space-y-0.5">
+                            <span className="text-[9px] uppercase tracking-wider font-bold text-[#6f3a2a]">
+                              Mixto
+                            </span>
+                            {v.pagos.map((p, i) => (
+                              <div key={i} className="flex justify-between gap-2 tabular-nums">
+                                <span>
+                                  {medioInfo.get(p.medio_pago)?.nombre ??
+                                    etiquetaMedioFallback(p.medio_pago)}
+                                </span>
+                                <MontoARS monto={p.monto} />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-[#391511]">
+                            <Icono className="h-3.5 w-3.5 text-[#6f3a2a]" />
+                            {info?.nombre ?? etiquetaMedioFallback(v.medio_pago)}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-right font-bold text-[#391511] tabular-nums">
                         <MontoARS monto={v.total} />

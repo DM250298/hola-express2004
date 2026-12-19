@@ -43,7 +43,7 @@ import {
 } from '@/lib/hooks/usePedidos'
 import { getLotesPorPedido } from '@/lib/queries/pedidos'
 import type { PedidoConProveedor } from '@/lib/queries/pedidos'
-import { formatearFechaCorta, formatearFechaHora } from '@/lib/utils/formato'
+import { aFechaLocal, formatearFechaCorta, formatearFechaHora } from '@/lib/utils/formato'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
@@ -227,7 +227,7 @@ export function PantallaRecepcion() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {enviados.map((p) => {
                 const fechaEsperada = p.fecha_entrega_esperada
-                  ? new Date(p.fecha_entrega_esperada)
+                  ? aFechaLocal(p.fecha_entrega_esperada)
                   : null
                 const hoy = new Date()
                 hoy.setHours(0, 0, 0, 0)

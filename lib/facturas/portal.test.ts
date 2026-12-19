@@ -112,10 +112,11 @@ test('compra directa pagada en el acto: pagada, aunque no esté controlada', () 
   assert.deepEqual(marcasDe(null, directa, 'pagada'), ['pago_inmediato'])
 })
 
-test('el proveedor debe la factura: marca solo mientras no hay factura', () => {
+test('el proveedor debe la factura: la marca sigue aunque se cargue un comprobante', () => {
   assert.deepEqual(marcasDe(cuenta(), null, 'sin_factura', true), ['proveedor_debe'])
   assert.deepEqual(marcasDe(cuenta(), null, 'sin_factura', false), [])
-  assert.deepEqual(marcasDe(cuenta({ tiene_factura: true }), factura(), 'a_pagar', true), [])
+  assert.deepEqual(marcasDe(cuenta({ tiene_factura: true }), factura(), 'a_pagar', true), ['proveedor_debe'])
+  assert.deepEqual(marcasDe(cuenta({ tiene_factura: true }), factura(), 'a_pagar', false), [])
   assert.equal(diasEntre('2026-11-03', '2026-11-26'), 23)
   assert.equal(diasEntre('2026-10-30', '2026-11-02'), 3)
   assert.equal(diasEntre('2026-11-26', '2026-11-20'), 0)
@@ -170,7 +171,8 @@ function escenario() {
     // Directa del POS, sin controlar, pagada en efectivo: pagada
     factura({ id: 70, cuenta_id: null, pedido_id: null, es_directa: true, proveedor_id: 8, total: 69339.82, cuit_proveedor: null, fecha: '2026-10-17' }),
   ]
-  // La marca sobre la deuda 2 (ya tiene factura) no cuenta.
+  // La deuda 2 se marcó y después se cargó un comprobante (Grasigas #652):
+  // la marca sigue hasta que alguien la saque a mano.
   const adeudadas = new Map([
     [1, { desde: '2026-10-13T10:00:00Z', nota: 'la trae el lunes' }],
     [2, { desde: '2026-10-01T10:00:00Z', nota: null }],
@@ -200,7 +202,10 @@ test('armarFilasPortal: una fila por deuda más las directas sin deuda, ordenada
   assert.deepEqual(sinFactura.marcas, ['proveedor_debe'])
   assert.equal(sinFactura.adeudada_desde, '2026-10-13')
   assert.equal(sinFactura.adeudada_nota, 'la trae el lunes')
-  assert.equal(filas.find((f) => f.clave === 'c-2')!.adeudada_desde, null)
+  const conComprobante = filas.find((f) => f.clave === 'c-2')!
+  assert.equal(conComprobante.adeudada_desde, '2026-10-01')
+  assert.ok(conComprobante.marcas.includes('proveedor_debe'))
+  assert.equal(filas.find((f) => f.clave === 'c-4')!.adeudada_desde, null)
   // El total de una deuda sin factura es el estimado de la recepción.
   assert.equal(filas.find((f) => f.clave === 'c-1')!.total, 471500)
   assert.equal(filas.find((f) => f.clave === 'c-2')!.total, 270776.72)
@@ -228,7 +233,7 @@ test('filtrar: estado, proveedor, texto y período (que solo acota las pagadas)'
   // La pagada de septiembre queda afuera; lo abierto se ve siempre.
   assert.deepEqual(filtrarFilas(filas, base).map((f) => f.clave), ['c-3', 'c-1', 'c-2', 'c-4', 'f-70', 'c-5'])
   assert.deepEqual(filtrarFilas(filas, { ...base, estado: 'a_pagar' }).map((f) => f.clave), ['c-2', 'c-4'])
-  assert.deepEqual(filtrarFilas(filas, { ...base, soloProveedorDebe: true }).map((f) => f.clave), ['c-1'])
+  assert.deepEqual(filtrarFilas(filas, { ...base, soloProveedorDebe: true }).map((f) => f.clave), ['c-1', 'c-2'])
   assert.deepEqual(filtrarFilas(filas, { ...base, texto: 'lunes' }).map((f) => f.clave), ['c-1'])
   assert.deepEqual(filtrarFilas(filas, { ...base, proveedorId: 9 }).map((f) => f.clave), ['c-5'])
   assert.deepEqual(filtrarFilas(filas, { ...base, texto: 'fiambre' }).map((f) => f.clave), ['c-5'])
@@ -241,7 +246,7 @@ test('filtrar: estado, proveedor, texto y período (que solo acota las pagadas)'
 test('resumen: cuatro tarjetas y conteo por pestaña', () => {
   const r = resumirPortal(escenario(), { desde: '2026-10-01', hasta: '2026-10-31', proveedorId: null })
   assert.deepEqual(r.sin_factura, { cantidad: 1, estimado: 471500 })
-  assert.deepEqual(r.proveedor_debe, { cantidad: 1, estimado: 471500, mas_vieja: '2026-10-13' })
+  assert.deepEqual(r.proveedor_debe, { cantidad: 2, estimado: 742276.72, mas_vieja: '2026-10-01' })
   assert.equal(r.a_pagar.cantidad, 3)
   assert.equal(Math.round(r.a_pagar.saldo * 100) / 100, 351562.78)
   assert.equal(r.a_pagar.vencidas, 1)

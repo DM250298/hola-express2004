@@ -145,7 +145,7 @@ export function PortalFacturas({ estadoInicial, embebido }: Props) {
     () =>
       ordenarFilas(
         filtrarFilas(filas, {
-          estado: estado === 'proveedor_debe' ? 'sin_factura' : estado,
+          estado: estado === 'proveedor_debe' ? 'todas' : estado,
           soloProveedorDebe: estado === 'proveedor_debe',
           texto,
           proveedorId,
