@@ -11,6 +11,7 @@ import {
   getProductosConStock,
   getResumenAlertasStock,
   getUbicaciones,
+  getVentasProducto,
   type AjusteStockPayload,
   type FiltrosInventario,
 } from '@/lib/queries/inventario'
@@ -84,6 +85,24 @@ export function useHistorialMovimientos(
       return getHistorialMovimientos(producto_id, pagina, porPagina)
     },
     enabled: !!producto_id,
+    staleTime: 30 * 1000,
+  })
+}
+
+/** Ventas del producto, paginadas (historial de un combo). */
+export function useVentasProducto(
+  producto_id: number | undefined,
+  pagina = 0,
+  porPagina = 20,
+  habilitado = true
+) {
+  return useQuery({
+    queryKey: ['ventas-producto', producto_id, pagina, porPagina],
+    queryFn: () => {
+      if (!producto_id) return { ventas: [], total: 0 }
+      return getVentasProducto(producto_id, pagina, porPagina)
+    },
+    enabled: !!producto_id && habilitado,
     staleTime: 30 * 1000,
   })
 }

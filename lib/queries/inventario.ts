@@ -2,6 +2,11 @@ import { createClient } from '@/lib/supabase/client'
 import { traerTodo } from '@/lib/supabase/paginacion'
 import { costoDesdeEmbed, type CostoEmbed } from '@/lib/queries/productos'
 import { fechaLocal } from '@/lib/utils/periodos'
+import {
+  mapearVentasDeProducto,
+  type ItemVentaCrudo,
+  type VentaDeProducto,
+} from '@/lib/inventario/combo'
 import type { RazonAjuste } from '@/lib/queries/ajustesStock'
 import type {
   CoberturaStockRow,
@@ -353,6 +358,43 @@ export async function getHistorialMovimientos(
 
   return {
     movimientos,
+    total: count ?? 0,
+  }
+}
+
+export interface VentasPaginadas {
+  ventas: VentaDeProducto[]
+  total: number
+}
+
+/**
+ * Ventas de un producto (ítems de venta), las más nuevas primero. Para los
+ * combos es el historial real: el combo no tiene movimientos de stock propios
+ * (fn_crear_venta descuenta los componentes), pero cada venta queda en
+ * items_venta con el combo. Incluye anuladas, marcadas por su estado.
+ */
+export async function getVentasProducto(
+  producto_id: number,
+  pagina = 0,
+  porPagina = 20
+): Promise<VentasPaginadas> {
+  const supabase = createClient()
+  const desde = pagina * porPagina
+  const hasta = desde + porPagina - 1
+  const { data, error, count } = await supabase
+    .from('items_venta')
+    .select('id, venta_id, cantidad, precio_unitario, subtotal, ventas(id, fecha, estado)', {
+      count: 'exact',
+    })
+    .eq('producto_id', producto_id)
+    // venta_id crece con el tiempo: ordenar por él es ordenar por fecha sin
+    // depender de ordenar por una columna embebida.
+    .order('venta_id', { ascending: false })
+    .order('id', { ascending: false })
+    .range(desde, hasta)
+  if (error) throw error
+  return {
+    ventas: mapearVentasDeProducto((data ?? []) as unknown as ItemVentaCrudo[]),
     total: count ?? 0,
   }
 }
