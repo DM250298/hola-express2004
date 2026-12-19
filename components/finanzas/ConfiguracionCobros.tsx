@@ -150,6 +150,11 @@ export function ConfiguracionCobros() {
                         · {m.comision_porcentaje}% comisión
                       </span>
                     )}
+                    {m.retencion_iibb_porcentaje !== null && (
+                      <span className="text-[#c8a58a]">
+                        · IIBB {m.retencion_iibb_porcentaje}%
+                      </span>
+                    )}
                     {m.disponible_terminal && m.mp_payment_type && (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#f9b44c]/15 text-[#6f3a2a] text-[10px]">
                         MP: {ETIQUETA_MP_TIPO[m.mp_payment_type] ?? m.mp_payment_type}

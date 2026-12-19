@@ -55,6 +55,8 @@ export interface NuevoMedioPagoPayload {
   nombre: string
   icono: string
   comision_porcentaje?: number
+  /** null = hereda el % de IIBB de la cuenta (mig 351). */
+  retencion_iibb_porcentaje?: number | null
   dias_acreditacion?: number
   cuenta_id?: number | null
   disponible_terminal?: boolean
@@ -149,6 +151,7 @@ export async function crearMedioPago(
       nombre,
       icono: payload.icono || 'wallet',
       comision_porcentaje: payload.comision_porcentaje ?? 0,
+      retencion_iibb_porcentaje: payload.retencion_iibb_porcentaje ?? null,
       dias_acreditacion: payload.dias_acreditacion ?? 0,
       cuenta_id: payload.cuenta_id ?? null,
       orden: ordenMax + 1,
@@ -170,6 +173,8 @@ export interface ActualizarMedioPagoPatch {
   activo?: boolean
   disponible_terminal?: boolean
   comision_porcentaje?: number
+  /** null = hereda el % de IIBB de la cuenta (mig 351). */
+  retencion_iibb_porcentaje?: number | null
   dias_acreditacion?: number
   cuenta_id?: number | null
   mp_payment_type?: string | null

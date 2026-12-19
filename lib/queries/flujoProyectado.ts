@@ -3,6 +3,7 @@ import { traerTodo } from '@/lib/supabase/paginacion'
 import { getCuentas } from '@/lib/queries/cuentas'
 import { getCuentasAPagar } from '@/lib/queries/finanzas'
 import { getAcreditaciones } from '@/lib/queries/acreditaciones'
+import { getMediosPago } from '@/lib/queries/mediosPago'
 import { getConfigFiscal, getResumenFiscal } from '@/lib/queries/fiscal'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -100,11 +101,12 @@ export async function getFlujoProyectado(
   const primerDiaMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
   const primerDiaMesSig = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1)
 
-  const [cuentas, cuentasPagar, acreditaciones, cfg] = await Promise.all([
+  const [cuentas, cuentasPagar, acreditaciones, cfg, medios] = await Promise.all([
     getCuentas(true),
     getCuentasAPagar('abiertas'),
     getAcreditaciones({ estado: 'pendiente' }),
     getConfigFiscal().catch(() => null),
+    getMediosPago().catch(() => []),
   ])
 
   // Saldo inicial = liquidez disponible en todas las cuentas activas. Desde el
@@ -168,16 +170,25 @@ export async function getFlujoProyectado(
 
   // Cobranzas (acreditaciones pendientes) por fecha estimada. El monto_neto es
   // bruto − comisión, pero al acreditarse fn_acreditar_pago retiene además el
-  // IIBB de la cuenta destino: se proyecta esa retención para no sobreestimar
-  // (mismo redondeo que el RPC: round(bruto × pct) / 100).
+  // IIBB: el del medio de pago si lo tiene (mig 351, ej: transferencia 0%) y
+  // si no el de la cuenta destino. Se proyecta esa retención para no
+  // sobreestimar (mismo redondeo que el RPC: round(bruto × pct) / 100).
   const iibbPorCuenta = new Map(
     cuentas.map((c) => [c.id, Number(c.retencion_iibb_porcentaje ?? 0)])
   )
+  const iibbPorMedio = new Map<string, number>()
+  for (const m of medios) {
+    if (m.retencion_iibb_porcentaje !== null && m.retencion_iibb_porcentaje !== undefined) {
+      iibbPorMedio.set(m.codigo, Number(m.retencion_iibb_porcentaje))
+    }
+  }
   for (const a of acreditaciones) {
     if (!a.fecha_estimada) continue
     const b = bucket(parseIso(a.fecha_estimada))
     if (b === null) continue
-    const pct = a.cuenta_id !== null ? (iibbPorCuenta.get(a.cuenta_id) ?? 0) : 0
+    const pctMedio = a.medio_pago ? iibbPorMedio.get(a.medio_pago) : undefined
+    const pct =
+      pctMedio ?? (a.cuenta_id !== null ? (iibbPorCuenta.get(a.cuenta_id) ?? 0) : 0)
     const iibbRetenido = Math.round(Number(a.monto_bruto) * pct) / 100
     semanas[b].ingresos_cobranzas += Number(a.monto_neto) - iibbRetenido
   }

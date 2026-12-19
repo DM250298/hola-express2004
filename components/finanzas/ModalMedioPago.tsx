@@ -49,6 +49,8 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
   const [nombre, setNombre] = useState('')
   const [icono, setIcono] = useState('wallet')
   const [comision, setComision] = useState('0')
+  // '' = hereda el % de IIBB de la cuenta (null en DB)
+  const [iibb, setIibb] = useState('')
   const [diasAcred, setDiasAcred] = useState('0')
   const [cuentaId, setCuentaId] = useState<string>(SIN_CUENTA)
   const [disponibleTerminal, setDisponibleTerminal] = useState(false)
@@ -67,6 +69,11 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
     setNombre(medio?.nombre ?? '')
     setIcono(medio?.icono ?? 'wallet')
     setComision(String(medio?.comision_porcentaje ?? 0))
+    setIibb(
+      medio?.retencion_iibb_porcentaje === null || medio?.retencion_iibb_porcentaje === undefined
+        ? ''
+        : String(medio.retencion_iibb_porcentaje)
+    )
     setDiasAcred(String(medio?.dias_acreditacion ?? 0))
     setCuentaId(medio?.cuenta_id ? String(medio.cuenta_id) : SIN_CUENTA)
     setDisponibleTerminal(medio?.disponible_terminal ?? false)
@@ -79,6 +86,15 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
     if (!nombreLimpio) return
     const comisionNum = Number(comision.replace(',', '.')) || 0
     if (comisionNum < 0 || comisionNum > 100) return
+    const iibbLimpio = iibb.trim().replace(',', '.')
+    const retencion_iibb_porcentaje = iibbLimpio === '' ? null : Number(iibbLimpio)
+    if (
+      retencion_iibb_porcentaje !== null &&
+      (Number.isNaN(retencion_iibb_porcentaje) ||
+        retencion_iibb_porcentaje < 0 ||
+        retencion_iibb_porcentaje > 100)
+    )
+      return
     const diasNum = Math.max(0, Math.floor(Number(diasAcred) || 0))
     const cuenta_id = cuentaId === SIN_CUENTA ? null : Number(cuentaId)
 
@@ -93,6 +109,7 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
             nombre: nombreLimpio,
             icono,
             comision_porcentaje: comisionNum,
+            retencion_iibb_porcentaje,
             dias_acreditacion: diasNum,
             // El efectivo nunca lleva cuenta (candado): no se manda para que
             // el trigger de DB no tenga ni que corregirlo.
@@ -110,6 +127,7 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
           nombre: nombreLimpio,
           icono,
           comision_porcentaje: comisionNum,
+          retencion_iibb_porcentaje,
           dias_acreditacion: diasNum,
           cuenta_id,
           disponible_terminal: disponibleTerminal,
@@ -124,7 +142,12 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
   const comisionNum = Number(comision.replace(',', '.'))
   const comisionValida =
     !Number.isNaN(comisionNum) && comisionNum >= 0 && comisionNum <= 100
-  const puedeGuardar = nombre.trim().length > 0 && comisionValida && !procesando
+  const iibbTexto = iibb.trim().replace(',', '.')
+  const iibbNum = Number(iibbTexto)
+  const iibbValido =
+    iibbTexto === '' || (!Number.isNaN(iibbNum) && iibbNum >= 0 && iibbNum <= 100)
+  const puedeGuardar =
+    nombre.trim().length > 0 && comisionValida && iibbValido && !procesando
 
   return (
     <Dialog open={abierto} onOpenChange={(v) => !procesando && onCambioAbierto(v)}>
@@ -234,6 +257,33 @@ export function ModalMedioPago({ abierto, onCambioAbierto, medio }: Props) {
             instante. Si es mayor a 0, las ventas con este medio quedan en
             &quot;Por cobrar&quot; hasta acreditarse.
           </p>
+
+          {/* Retención IIBB propia del medio (mig 351) */}
+          {!esEfectivo && (
+            <div className="space-y-1.5">
+              <Label htmlFor="medio-iibb" className="text-[#391511] font-medium">
+                Retención IIBB (%)
+              </Label>
+              <Input
+                id="medio-iibb"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                inputMode="decimal"
+                value={iibb}
+                onChange={(e) => setIibb(e.target.value)}
+                disabled={procesando}
+                placeholder="Igual que la cuenta"
+                className="border-[#e4c9b0] focus-visible:ring-[#f9b44c] tabular-nums"
+              />
+              <p className="text-[10px] text-[#c8a58a]">
+                Vacío = usa la retención de la cuenta. Poné{' '}
+                <span className="font-semibold">0</span> si en este medio no te
+                retienen IIBB (ej: transferencias a Mercado Pago).
+              </p>
+            </div>
+          )}
 
           {/* Cuenta destino (el efectivo no lleva: va a la caja fuerte vía arqueo) */}
           {esEfectivo ? (
