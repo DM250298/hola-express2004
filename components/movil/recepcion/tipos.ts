@@ -127,6 +127,7 @@ export function conRenglonMovido(
 export interface Advertencia {
   clave:
     | 'sin_numero'
+    | 'sin_foto'
     | 'numero_repetido'
     | 'sin_cantidad'
     | 'codigo_pendiente'

@@ -430,6 +430,19 @@ la orden, en "Cargar factura" (`ModalEditarFactura`) y en `DrawerFactura`; las
 recepciones se leen en una consulta aparte (`getRecepcionesPorPedido`) que
 devuelve vacío si falla, no como embed.
 
+**Foto obligatoria de la factura en el celular (dic-2026, sin migración):** en
+`/movil/recepcion/[id]` cada pestaña de factura tiene sus fotos (`FotosFactura`,
+una por hoja, cámara o galería) y **no se puede confirmar una factura con
+mercadería sin al menos una** (aviso bloqueante `sin_foto` en `HojaRevision`;
+gate solo de UI, el escritorio no lo exige). Las fotos son la segunda excepción a
+"nada se graba antes del Confirmar": no entran en localStorage, así que se
+achican (`lib/utils/imagen.ts`, lado largo 2000 px) y se suben al momento a
+`pedido_comprobantes` + bucket privado `comprobantes` (mig 073), los mismos que
+muestra `GaleriaComprobantes` al cargar la factura. En el borrador queda solo la
+referencia (`FacturaEntrega.fotos`); cerrar una pestaña o descartar el borrador
+las borra, y las que alguien quitó desde otro lado dejan de contar. Mientras la
+cámara del teléfono está abierta el escáner se desmonta (una sola cámara).
+
 **Recibir exige código de barras (mig 328, nov-2026):** un producto con el
 `HEX-…` de la 065 está "pendiente de código" y **no se puede recibir** (celular
 ni escritorio) hasta cargarle el código del envase o tildar "No tiene código de

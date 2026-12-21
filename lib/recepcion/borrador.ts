@@ -33,6 +33,24 @@ export interface FacturaEntrega {
   numero: string
   cargas: Record<number, CargaRenglon>
   orden: number[]
+  /**
+   * Fotos del papel (una por hoja). A diferencia del resto, SÍ están en la
+   * base: una foto no entra en localStorage, así que se sube apenas se saca
+   * (`pedido_comprobantes`) y acá solo queda la referencia. Opcional: los
+   * borradores anteriores a las fotos no lo traen.
+   */
+  fotos?: FotoFactura[]
+}
+
+/** Referencia a una foto ya subida de la factura (`pedido_comprobantes`). */
+export interface FotoFactura {
+  id: number
+  storage_path: string
+}
+
+/** Fotos de una factura (vacío si el borrador es anterior a las fotos). */
+export function fotosDe(f: FacturaEntrega): FotoFactura[] {
+  return f.fotos ?? []
 }
 
 export const BORRADOR_RECEPCION_V = 1
@@ -91,7 +109,7 @@ export function claveBorradorRecepcion(pedidoId: number): string {
 }
 
 export function facturaVacia(id: string): FacturaEntrega {
-  return { id, numero: '', cargas: {}, orden: [] }
+  return { id, numero: '', cargas: {}, orden: [], fotos: [] }
 }
 
 export function borradorInicial(): BorradorRecepcion {
@@ -122,11 +140,12 @@ function cargaTieneAlgo(c: CargaRenglon | undefined): boolean {
   return c.cantidad !== '' || c.fecha_vencimiento !== '' || c.sin_vencimiento === true
 }
 
-/** `true` si la factura está completamente en blanco (ni N°, ni renglones). */
+/** `true` si la factura está completamente en blanco (ni N°, ni renglones, ni fotos). */
 export function facturaEnBlanco(f: FacturaEntrega): boolean {
   return (
     f.numero.trim() === '' &&
     f.orden.length === 0 &&
+    fotosDe(f).length === 0 &&
     !Object.values(f.cargas).some(cargaTieneAlgo)
   )
 }
@@ -142,6 +161,22 @@ function sanearCarga(crudo: unknown): CargaRenglon | null {
   }
   if (c.sin_vencimiento === true) carga.sin_vencimiento = true
   return cargaTieneAlgo(carga) ? carga : null
+}
+
+/** Normaliza las fotos venidas de localStorage: sin repetidas ni rotas. */
+function sanearFotos(crudo: unknown): FotoFactura[] {
+  if (!Array.isArray(crudo)) return []
+  const vistas = new Set<number>()
+  const fotos: FotoFactura[] = []
+  for (const c of crudo) {
+    if (typeof c !== 'object' || c === null) continue
+    const { id, storage_path } = c as Partial<FotoFactura>
+    if (!Number.isInteger(id) || typeof storage_path !== 'string' || !storage_path) continue
+    if (vistas.has(id as number)) continue
+    vistas.add(id as number)
+    fotos.push({ id: id as number, storage_path })
+  }
+  return fotos
 }
 
 /**
@@ -214,6 +249,7 @@ export function reconciliarBorrador(
       numero: typeof f.numero === 'string' ? f.numero : '',
       cargas,
       orden,
+      fotos: sanearFotos(f.fotos),
     }
   })
 

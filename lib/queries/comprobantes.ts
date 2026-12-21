@@ -46,13 +46,14 @@ export async function getComprobantesPedido(
 
 /**
  * Sube una imagen al bucket y registra la fila. Si el insert falla, borra el
- * archivo recién subido (best-effort) para no dejar huérfanos.
+ * archivo recién subido (best-effort) para no dejar huérfanos. Devuelve la
+ * imagen ya registrada, con su URL firmada.
  */
 export async function subirComprobante(
   pedidoId: number,
   file: File,
   usuarioId: string | null
-): Promise<void> {
+): Promise<ComprobanteImagen> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Elegí un archivo de imagen.')
   }
@@ -69,12 +70,25 @@ export async function subirComprobante(
     .upload(path, file, { cacheControl: '3600', upsert: false })
   if (errUp) throw errUp
 
-  const { error: errIns } = await supabase
+  const { data: fila, error: errIns } = await supabase
     .from('pedido_comprobantes')
     .insert({ pedido_id: pedidoId, storage_path: path, usuario_id: usuarioId })
-  if (errIns) {
+    .select('id, pedido_id, storage_path, created_at')
+    .single()
+  if (errIns || !fila) {
     await supabase.storage.from(BUCKET).remove([path])
-    throw errIns
+    throw errIns ?? new Error('No se pudo registrar la imagen.')
+  }
+
+  const { data: firmada } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(path, URL_TTL_SEG)
+  return {
+    ...(fila as Pick<
+      PedidoComprobanteRow,
+      'id' | 'pedido_id' | 'storage_path' | 'created_at'
+    >),
+    url: firmada?.signedUrl ?? null,
   }
 }
 

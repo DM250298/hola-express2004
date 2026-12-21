@@ -8,7 +8,7 @@ import {
   subirComprobante,
 } from '@/lib/queries/comprobantes'
 
-function comprobantesKey(pedidoId: number | undefined) {
+export function comprobantesKey(pedidoId: number | undefined) {
   return ['comprobantes-pedido', pedidoId] as const
 }
 

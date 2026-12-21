@@ -22,6 +22,8 @@ import { cn } from '@/lib/utils'
 interface Props {
   abierto: boolean
   facturas: FacturaEntrega[]
+  /** Cantidad de fotos de cada factura, en el mismo orden que `facturas`. */
+  fotos: number[]
   porId: Map<number, ItemEstado>
   advertencias: Advertencia[]
   controlado: boolean
@@ -51,6 +53,7 @@ interface Props {
 export function HojaRevision({
   abierto,
   facturas,
+  fotos,
   porId,
   advertencias,
   controlado,
@@ -176,6 +179,16 @@ export function HojaRevision({
                     u.
                   </span>
                   {f.orden.length} renglón{f.orden.length === 1 ? '' : 'es'}
+                  <span
+                    className={cn(
+                      'block',
+                      (fotos[idx] ?? 0) === 0 && 'font-semibold text-[#c43e2c]'
+                    )}
+                  >
+                    {(fotos[idx] ?? 0) === 0
+                      ? 'sin foto'
+                      : `${fotos[idx]} foto${fotos[idx] === 1 ? '' : 's'}`}
+                  </span>
                 </span>
               </button>
 

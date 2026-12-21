@@ -15,6 +15,8 @@ interface Props {
   onAgregar: () => void
   onCerrar: (idx: number) => void
   onNumero: (numero: string) => void
+  /** Cantidad de fotos de cada factura, en el mismo orden que `facturas`. */
+  fotos: number[]
 }
 
 /**
@@ -24,8 +26,9 @@ interface Props {
  * factura y por eso nadie descubría que se podían cargar varias, que es
  * justamente lo normal cuando el proveedor entrega con dos o tres remitos.
  *
- * Todas son borradores hasta el Confirmar final; el N° es obligatorio recién
- * ahí, así que se puede ir y venir entre pestañas sin completarlo.
+ * Todas son borradores hasta el Confirmar final; el N° y la foto son
+ * obligatorios recién ahí, así que se puede ir y venir entre pestañas sin
+ * completarlos.
  */
 export function PestanasFactura({
   facturas,
@@ -35,6 +38,7 @@ export function PestanasFactura({
   onAgregar,
   onCerrar,
   onNumero,
+  fotos,
 }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const activa = facturas[activaIdx]
@@ -46,6 +50,7 @@ export function PestanasFactura({
           const esActiva = i === activaIdx
           const unidades = unidadesDeCargas(f.cargas)
           const numero = f.numero.trim()
+          const completa = numero !== '' && (fotos[i] ?? 0) > 0
           return (
             <div
               key={f.id}
@@ -61,7 +66,7 @@ export function PestanasFactura({
                 onClick={() => onCambiar(i)}
                 className="flex h-full items-center gap-1.5 pl-3 pr-2 text-xs font-semibold active:scale-95"
               >
-                {numero ? (
+                {completa ? (
                   <Check
                     className={cn(
                       'h-3.5 w-3.5 shrink-0',
@@ -69,7 +74,8 @@ export function PestanasFactura({
                     )}
                   />
                 ) : unidades > 0 ? (
-                  // Tiene mercadería pero le falta el N° (obligatorio al final).
+                  // Tiene mercadería pero le falta el N° o la foto (obligatorios
+                  // al final).
                   <span className="h-2 w-2 shrink-0 rounded-full bg-[#c43e2c]" />
                 ) : null}
                 <span className="max-w-28 truncate">

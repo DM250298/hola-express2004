@@ -295,3 +295,45 @@ test('un borrador viejo sin observaciones restaura vacio', () => {
   assert.ok(r)
   assert.equal(r.borrador.observaciones, '')
 })
+
+test('las fotos de la factura sobreviven al reload', () => {
+  const bor = base()
+  bor.facturas[0].fotos = [
+    { id: 10, storage_path: 'pedido_1/a.jpg' },
+    { id: 11, storage_path: 'pedido_1/b.jpg' },
+  ]
+  const r = reconciliarBorrador(bor, VIVOS)
+  assert.ok(r)
+  assert.deepEqual(r.borrador.facturas[0].fotos, [
+    { id: 10, storage_path: 'pedido_1/a.jpg' },
+    { id: 11, storage_path: 'pedido_1/b.jpg' },
+  ])
+})
+
+test('las fotos rotas o repetidas del borrador se descartan', () => {
+  const bor = base() as unknown as { facturas: { fotos?: unknown }[] }
+  bor.facturas[0].fotos = [
+    { id: 10, storage_path: 'pedido_1/a.jpg' },
+    { id: 10, storage_path: 'pedido_1/a.jpg' },
+    { id: 'x', storage_path: 'pedido_1/c.jpg' },
+    { id: 12 },
+    null,
+  ]
+  const r = reconciliarBorrador(bor, VIVOS)
+  assert.ok(r)
+  assert.deepEqual(r.borrador.facturas[0].fotos, [
+    { id: 10, storage_path: 'pedido_1/a.jpg' },
+  ])
+})
+
+test('un borrador anterior a las fotos restaura sin fotos', () => {
+  const r = reconciliarBorrador(base(), VIVOS)
+  assert.ok(r)
+  assert.deepEqual(r.borrador.facturas[0].fotos, [])
+})
+
+test('una factura que solo tiene fotos no esta en blanco', () => {
+  const f = facturaVacia('t1')
+  f.fotos = [{ id: 10, storage_path: 'pedido_1/a.jpg' }]
+  assert.equal(facturaEnBlanco(f), false)
+})

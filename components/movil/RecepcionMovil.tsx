@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   ChevronDown,
@@ -29,6 +30,7 @@ import { ModalCodigoBarras } from './ModalCodigoBarras'
 import { BannerBorrador } from './recepcion/BannerBorrador'
 import { FilaFactura } from './recepcion/FilaFactura'
 import { FilaPendiente } from './recepcion/FilaPendiente'
+import { FotosFactura } from './recepcion/FotosFactura'
 import { HojaCargaRenglon } from './recepcion/HojaCargaRenglon'
 import { HojaRevision } from './recepcion/HojaRevision'
 import { ModalAgregarProducto } from './recepcion/ModalAgregarProducto'
@@ -44,20 +46,27 @@ import {
   type ProdParaAgregar,
 } from './recepcion/tipos'
 import { usePedidoDetalle, useRecibirPedido } from '@/lib/hooks/usePedidos'
+import {
+  comprobantesKey,
+  useComprobantesPedido,
+} from '@/lib/hooks/useComprobantes'
 import { useUsuario } from '@/lib/hooks/useUsuario'
 import { useAutosaveBorrador } from '@/lib/hooks/useAutosaveBorrador'
 import { agregarItemPedido, parsearDiasCondicionPago } from '@/lib/queries/pedidos'
+import { eliminarComprobante } from '@/lib/queries/comprobantes'
 import { toggleProductoActivo } from '@/lib/queries/productos'
 import {
   BORRADOR_RECEPCION_V,
   claveBorradorRecepcion,
   facturaEnBlanco,
   facturaVacia,
+  fotosDe,
   reconciliarBorrador,
   unidadesDeCargas,
   type BorradorRecepcion,
   type CargaRenglon,
   type FacturaEntrega,
+  type FotoFactura,
 } from '@/lib/recepcion/borrador'
 import { leerBorrador, purgarBorradoresVencidos } from '@/lib/utils/borradores'
 import { estadoCodigo } from '@/lib/utils/codigoBarras'
@@ -115,7 +124,12 @@ interface Restauracion {
  * estaba en la orden: eso hace un INSERT real en `items_pedido`, así que esos
  * renglones vuelven solos en un refetch.
  *
- * Como no hay nada en el servidor, el trabajo a medias se guarda en el teléfono
+ * La otra son las fotos de la factura (obligatorias, una por hoja): no entran
+ * en el borrador del teléfono, así que se suben apenas se sacan a los
+ * comprobantes de la orden (`FotosFactura`) y en `facturas[i].fotos` queda solo
+ * la referencia.
+ *
+ * Como no hay nada más en el servidor, el trabajo a medias se guarda en el teléfono
  * (`lib/recepcion/borrador.ts` + `useAutosaveBorrador`): un F5, quedarse sin
  * batería o que Android descarte la pestaña ya no borran la descarga.
  */
@@ -124,6 +138,8 @@ export function RecepcionMovil({ pedidoId }: Props) {
   const { data: usuario } = useUsuario()
   const { data: pedido, isLoading } = usePedidoDetalle(pedidoId)
   const recibir = useRecibirPedido()
+  const qc = useQueryClient()
+  const { data: comprobantes } = useComprobantesPedido(pedidoId)
 
   const [itemsEstado, setItemsEstado] = useState<ItemEstado[]>([])
   const [facturas, setFacturas] = useState<FacturaEntrega[]>([facturaVacia('t1')])
@@ -162,6 +178,9 @@ export function RecepcionMovil({ pedidoId }: Props) {
   // Renglón que se quiso cargar y seguía sin código (mig 328): al guardar el
   // código (o el tilde "no tiene") se sigue derecho a su hoja de carga.
   const [cargaTrasCodigo, setCargaTrasCodigo] = useState<number | null>(null)
+  // La cámara del teléfono está abierta para fotografiar la factura: el
+  // escáner suelta la suya mientras tanto.
+  const [camaraFoto, setCamaraFoto] = useState(false)
 
   const procesando = recibir.isPending
 
@@ -258,7 +277,21 @@ export function RecepcionMovil({ pedidoId }: Props) {
     activo: listo && !procesando,
   })
 
+  /**
+   * Borra de la base las fotos de facturas que se tiran (best-effort: si falla
+   * quedan en los comprobantes de la orden, donde se pueden quitar a mano).
+   */
+  function borrarFotos(fotos: FotoFactura[]) {
+    if (fotos.length === 0) return
+    void Promise.allSettled(
+      fotos.map((f) => eliminarComprobante(f.id, f.storage_path))
+    ).then(() =>
+      qc.invalidateQueries({ queryKey: comprobantesKey(pedidoId) })
+    )
+  }
+
   function descartarBorrador() {
+    borrarFotos(facturas.flatMap(fotosDe))
     borrador.descartar()
     inicializadoRef.current = null
     setListo(false)
@@ -272,6 +305,37 @@ export function RecepcionMovil({ pedidoId }: Props) {
     [itemsEstado]
   )
   const activa = facturas[activaIdx] ?? facturas[0]
+
+  /**
+   * Fotos de cada factura que siguen existiendo en la base. Mientras la lista
+   * de comprobantes no cargó (o no hay señal) se confía en el borrador; después
+   * se descartan las que alguien quitó desde otro lado.
+   */
+  const fotosPorFactura = useMemo(() => {
+    const vivas = comprobantes ? new Set(comprobantes.map((c) => c.id)) : null
+    return facturas.map((f) =>
+      vivas ? fotosDe(f).filter((foto) => vivas.has(foto.id)) : fotosDe(f)
+    )
+  }, [facturas, comprobantes])
+
+  // Si la cámara se cerró sin avisar (un navegador que no dispara `cancel`),
+  // el escáner vuelve solo al volver a la pantalla.
+  useEffect(() => {
+    if (!camaraFoto) return
+    let t: ReturnType<typeof setTimeout> | undefined
+    const alVolver = () => {
+      if (document.visibilityState !== 'visible') return
+      clearTimeout(t)
+      t = setTimeout(() => setCamaraFoto(false), 1500)
+    }
+    document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('focus', alVolver)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('focus', alVolver)
+    }
+  }, [camaraFoto])
 
   /** Renglones ya numerados en las pestañas anteriores a la activa. */
   const ordenBase = useMemo(
@@ -433,6 +497,23 @@ export function RecepcionMovil({ pedidoId }: Props) {
       vistos.set(num, i)
     })
 
+    // La foto del papel es obligatoria en toda factura con mercadería: es lo
+    // que administración mira para cargar los precios y discutir diferencias.
+    const sinFoto = facturas.flatMap((f, i) =>
+      unidadesDeCargas(f.cargas) > 0 && fotosPorFactura[i].length === 0 ? [i] : []
+    )
+    if (sinFoto.length > 0) {
+      lista.push({
+        clave: 'sin_foto',
+        bloqueante: true,
+        texto:
+          sinFoto.length === 1
+            ? `A la factura ${sinFoto[0] + 1} le falta la foto. Sacale una a cada hoja.`
+            : `Les falta la foto a las facturas ${sinFoto.map((i) => i + 1).join(', ')}. Sacale una a cada hoja.`,
+        facturaIdx: sinFoto[0],
+      })
+    }
+
     if (sinCantidad.length > 0) {
       lista.push({
         clave: 'sin_cantidad',
@@ -492,6 +573,7 @@ export function RecepcionMovil({ pedidoId }: Props) {
     return lista
   }, [
     facturas,
+    fotosPorFactura,
     sinCantidad,
     itemsCodigoPendiente,
     itemsFaltantes,
@@ -568,6 +650,27 @@ export function RecepcionMovil({ pedidoId }: Props) {
     editarActiva((f) => conRenglonMovido(f, item_id, direccion))
   }
 
+  /** Por id de pestaña y no por índice: la subida puede terminar en otra. */
+  function agregarFoto(facturaId: string, foto: FotoFactura) {
+    setFacturas((prev) =>
+      prev.map((f) =>
+        f.id === facturaId && !fotosDe(f).some((x) => x.id === foto.id)
+          ? { ...f, fotos: [...fotosDe(f), foto] }
+          : f
+      )
+    )
+  }
+
+  function quitarFoto(facturaId: string, fotoId: number) {
+    setFacturas((prev) =>
+      prev.map((f) =>
+        f.id === facturaId
+          ? { ...f, fotos: fotosDe(f).filter((x) => x.id !== fotoId) }
+          : f
+      )
+    )
+  }
+
   function agregarFactura() {
     if (procesando) return
     const nueva = facturaVacia(`t${proximaTabRef.current++}`)
@@ -588,6 +691,8 @@ export function RecepcionMovil({ pedidoId }: Props) {
   }
 
   function eliminarFactura(idx: number) {
+    const tirada = facturas[idx]
+    if (tirada) borrarFotos(fotosDe(tirada))
     setFacturas((prev) => prev.filter((_, i) => i !== idx))
     setActivaIdx((prev) => Math.max(0, Math.min(prev, facturas.length - 2)))
     setDialogCerrarFactura(null)
@@ -883,6 +988,10 @@ export function RecepcionMovil({ pedidoId }: Props) {
           <div className="rounded-2xl border border-dashed border-[#e4c9b0] bg-white/60 p-4 text-center text-xs text-[#6f3a2a]">
             Cámara en uso por el código de barras…
           </div>
+        ) : camaraFoto ? (
+          <div className="rounded-2xl border border-dashed border-[#e4c9b0] bg-white/60 p-4 text-center text-xs text-[#6f3a2a]">
+            Cámara en uso por la foto de la factura…
+          </div>
         ) : (
           <EscanerCamara
             compacto
@@ -905,10 +1014,24 @@ export function RecepcionMovil({ pedidoId }: Props) {
           onAgregar={agregarFactura}
           onCerrar={cerrarFactura}
           onNumero={(numero) => editarActiva((f) => ({ ...f, numero }))}
+          fotos={fotosPorFactura.map((fotos) => fotos.length)}
         />
+        {activa && (
+          <FotosFactura
+            pedidoId={pedidoId}
+            usuarioId={usuario?.id ?? null}
+            fotos={fotosPorFactura[activaIdx] ?? []}
+            falta={unidadesDeCargas(activa.cargas) > 0}
+            deshabilitado={procesando}
+            onAgregada={(foto) => agregarFoto(activa.id, foto)}
+            onQuitada={(id) => quitarFoto(activa.id, id)}
+            onCamara={setCamaraFoto}
+          />
+        )}
         <p className="mt-1.5 text-[11px] leading-snug text-[#6f3a2a]">
           ¿Vinieron varias facturas? Tocá <strong>Otra</strong> para abrir otra
-          pestaña. Nada se guarda hasta el <strong>Confirmar</strong> final.
+          pestaña, cada una con sus fotos. La mercadería no se guarda hasta el{' '}
+          <strong>Confirmar</strong> final.
         </p>
       </div>
 
@@ -1119,6 +1242,7 @@ export function RecepcionMovil({ pedidoId }: Props) {
       <HojaRevision
         abierto={revisionAbierta}
         facturas={facturas}
+        fotos={fotosPorFactura.map((fotos) => fotos.length)}
         porId={porId}
         advertencias={advertencias}
         controlado={controlado}
@@ -1274,7 +1398,8 @@ export function RecepcionMovil({ pedidoId }: Props) {
               {dialogCerrarFactura != null
                 ? facturas[dialogCerrarFactura]?.orden.length
                 : 0}{' '}
-              renglones cargados en esta factura. Los otros no se tocan.
+              renglones cargados en esta factura y sus fotos. Los otros no se
+              tocan.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
