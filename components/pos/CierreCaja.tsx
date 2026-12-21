@@ -90,6 +90,15 @@ export function CierreCaja({
   const [saliendo, setSaliendo] = useState(false)
   /** El informe ya se mandó a imprimir al menos una vez. */
   const [impreso, setImpreso] = useState(false)
+  /**
+   * Arqueo ciego: en el mostrador el cajero carga lo que contó SIN ver el
+   * esperado ni los números que permiten deducirlo (efectivo vendido, gastos,
+   * sangrías, diferencia). Todo eso aparece recién en el informe, con el turno
+   * ya cerrado. El cierre administrativo (Dashboard) sigue viendo el detalle.
+   */
+  const ciego = contexto === 'pos'
+  /** Monto que el cajero ya vio en el paso de confirmación (arqueo ciego). */
+  const [montoConfirmando, setMontoConfirmando] = useState<string | null>(null)
 
   // Calcula el total del contador y actualiza el campo de monto automáticamente
   function handleCantidadesBilletes(nuevas: Record<number, number>) {
@@ -140,6 +149,7 @@ export function CierreCaja({
       setMostrarContador(false)
       setCantidadesBilletes({})
       setImpreso(false)
+      setMontoConfirmando(null)
     }
   }, [abierto])
 
@@ -227,8 +237,16 @@ export function CierreCaja({
   const diferencia =
     cierreValido && montoEsperado !== null ? cierreNumero - montoEsperado : null
 
+  // En el arqueo ciego no hay diferencia a la vista que delate un error de
+  // tipeo, así que el monto se confirma en un segundo paso antes de cerrar.
+  const confirmando = ciego && montoConfirmando === montoCierre
+
   function handleCerrar() {
     if (!cierreValido || !resumen || hayCola) return
+    if (ciego && !confirmando) {
+      setMontoConfirmando(montoCierre)
+      return
+    }
     const nov = novedades.trim() ? novedades.trim() : null
     cerrar.mutate(
       { turnoId, montoCierreReal: cierreNumero, novedades: nov },
@@ -392,7 +410,7 @@ export function CierreCaja({
               <DialogDescription className="text-[#6f3a2a]">
                 {esAdmin
                   ? `Abierto ${formatearFechaHora(fechaApertura)}. Contá el efectivo de esa caja y registralo abajo; el cierre queda a tu nombre.`
-                  : 'Contá el efectivo en caja y registralo abajo.'}
+                  : 'Contá el efectivo en caja y registralo abajo. El detalle del turno y la diferencia se muestran en el informe, después de cerrar.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -464,6 +482,9 @@ export function CierreCaja({
                 </div>
               )}
 
+              {/* Arqueo ciego: nada de esto se muestra al cajero antes de cerrar. */}
+              {!ciego && (
+                <>
               <div className="grid grid-cols-2 gap-3">
                 <ResumenItem
                   etiqueta="Apertura"
@@ -560,6 +581,8 @@ export function CierreCaja({
                   destacado
                 />
               </div>
+                </>
+              )}
 
               {/* Contador de billetes (opcional) */}
               <div className="space-y-2">
@@ -614,7 +637,21 @@ export function CierreCaja({
                 </div>
               </div>
 
-              {diferencia !== null && (
+              {confirmando && (
+                <div className="rounded-xl border border-[#f9b44c]/60 bg-[#f9b44c]/15 p-3 text-center text-[#6f3a2a]">
+                  <span className="text-xs font-medium uppercase tracking-wide">
+                    Vas a cerrar con
+                  </span>
+                  <div className="text-xl font-bold tabular-nums text-[#391511]">
+                    <MontoARS monto={cierreNumero} />
+                  </div>
+                  <p className="text-xs mt-1">
+                    Revisá el monto: después de cerrar no se puede corregir.
+                  </p>
+                </div>
+              )}
+
+              {!ciego && diferencia !== null && (
                 <div
                   className={cn(
                     'rounded-xl p-3 text-center',
@@ -690,6 +727,8 @@ export function CierreCaja({
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Cerrando…
                   </>
+                ) : confirmando ? (
+                  'Confirmar cierre'
                 ) : (
                   'Cerrar turno'
                 )}
