@@ -32,6 +32,7 @@ import { DrawerProducto } from '@/components/configuracion/productos/DrawerProdu
 import { ModalCodigoBarras } from '@/components/movil/ModalCodigoBarras'
 import { estadoCodigo, etiquetaCodigo } from '@/lib/utils/codigoBarras'
 import { useRecibirPedido } from '@/lib/hooks/usePedidos'
+import { useComprobantesPedido } from '@/lib/hooks/useComprobantes'
 import { useUsuario } from '@/lib/hooks/useUsuario'
 import { tienePermiso } from '@/lib/permisos'
 import { agregarItemPedido, parsearDiasCondicionPago } from '@/lib/queries/pedidos'
@@ -362,13 +363,21 @@ export function ModalRecepcion({ abierto, onCambioAbierto, pedido }: Props) {
     [itemsEstado]
   )
 
+  // La foto de la factura es obligatoria para recibir (igual que en el
+  // celular): sin al menos un comprobante adjunto a la orden no se confirma.
+  // Si la lista no se pudo leer (sin datos y sin estar cargando) no se bloquea.
+  const comprobantes = useComprobantesPedido(pedido.id)
+  const faltaComprobante =
+    comprobantes.isLoading || comprobantes.data?.length === 0
+
   const procesando = recibir.isPending
   const accionDeshabilitada =
     procesando ||
     hayErrores ||
     !hayAlgoRecibido ||
     requiereAceptacion ||
-    itemsCodigoPendiente.length > 0
+    itemsCodigoPendiente.length > 0 ||
+    faltaComprobante
 
   function confirmar() {
     if (!usuario || hayErrores) return
@@ -920,6 +929,12 @@ export function ModalRecepcion({ abierto, onCambioAbierto, pedido }: Props) {
                 barras ({itemsCodigoPendiente.map((it) => it.nombre).join(', ')}
                 ): cargalo desde «Sin código» en el renglón, o marcá que no
                 lleva, antes de confirmar.
+              </p>
+            )}
+            {hayAlgoRecibido && comprobantes.data?.length === 0 && (
+              <p className="text-[11px] text-[#c43e2c] font-semibold mt-0.5 max-w-md">
+                Falta la foto de la factura: adjuntá al menos una imagen en
+                «Comprobante» (una por hoja) antes de confirmar.
               </p>
             )}
           </div>

@@ -434,7 +434,8 @@ devuelve vacío si falla, no como embed.
 `/movil/recepcion/[id]` cada pestaña de factura tiene sus fotos (`FotosFactura`,
 una por hoja, cámara o galería) y **no se puede confirmar una factura con
 mercadería sin al menos una** (aviso bloqueante `sin_foto` en `HojaRevision`;
-gate solo de UI, el escritorio no lo exige). Las fotos son la segunda excepción a
+gate solo de UI; en el escritorio `ModalRecepcion` exige al menos un
+comprobante adjunto a la orden, sin distinguir por factura). Las fotos son la segunda excepción a
 "nada se graba antes del Confirmar": no entran en localStorage, así que se
 achican (`lib/utils/imagen.ts`, lado largo 2000 px) y se suben al momento a
 `pedido_comprobantes` + bucket privado `comprobantes` (mig 073), los mismos que
